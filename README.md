@@ -1,35 +1,23 @@
-# Hönshjärnor
+# Spelkväll
 
-Ett frågespel över videolänk för två till fyra lag. Eget namn, egna regler, egna frågor och egen grafik.
-Efterföljare till första Spelbordet (ligger kvar på `main`). Version 2.0.0 (tidigare Långbordet), 2026-12-29.
+Hjälper er att spela **ert eget fysiska frågespel** över videolänk. Appen innehåller inga frågor och inget bräde: de ligger på ert bord.
+Den ger bild och ljud, visar brädet live och håller ordning på brickor, turer, utmaningar och poäng. Version 3.0.0, 2026-12-29.
+
+Arkiv i samma repo: grenen `honshjarnor` (Hönshjärnor, eget knasigt frågespel) och `main` (första Spelbordet).
 
 ## Köra
-    npm install && npm start        # http://localhost:8080, kamera kräver localhost eller https
-    npm test                        # spelmotorn, bland annat 300 slumpade partier
-    node test/spela.mjs [url]       # helt parti: laptop, platta och mobil med låtsaskamera
-    node test/fyra.mjs [url] relay  # fyra mobiler, all video genom reläet
-Webbläsartesterna kräver Playwright. Ensam vid datorn: öppna länken i två flikar, lägg till `&enhet=2` i den ena.
+    npm install && npm start            # http://localhost:8080
+    npm test                            # reglerna, bland annat 300 slumpade partier
+    node test/kvall.mjs [url]           # hel kväll: en skärm per plats plus brädeskamera
+    node test/kvall.mjs [url] person    # fyra mobiler, var och en för sig
+Webbläsartestet kräver Playwright.
 
 ## Delar
-| Fil | Roll |
-|---|---|
-| `lib/engine.js` | Reglerna. Ren tillståndsmotor, servern avgör alltid |
-| `lib/turn.js` | Videorelä (TURN över TCP) i samma process, för nät där direktkontakt inte går |
-| `server.js` | Webbserver, realtid, signalering, sparade bord |
-| `public/` | Klienten, utan byggsteg |
-| `data/fragor.txt` | 320 frågor i 20 ämnen: `fråga|svar` |
+`lib/engine.js` regler och tillstånd, `RULES` högst upp är standardpoängen · `lib/turn.js` videorelä · `server.js` realtid och sparade rum · `public/` klienten, utan byggsteg.
 
 ## Video och ljud
-Bild och ljud går krypterat direkt mellan platserna. Skärmar på samma plats kopplas aldrig ihop, och en skärm per plats
-äger mikrofon och högtalare. Försvinner den tar nästa över. Går direktkontakt inte används reläet, som bara ser krypterade paket.
-Inget spelas in. Servern sparar namn, plats, ställning och använda frågor i 60 dagar.
+Bild och ljud går krypterat direkt mellan platserna. En skärm per plats äger mikrofon och högtalare. Brädeskameran är ingen spelare och har aldrig ljud. Inget spelas in.
 
-## Spela med en riktig låda
-Välj *Vår egen låda* i lobbyn: skriv in era ämnen och ställ in husreglerna för ägg. En extra mobil på samma plats kan bli
-*bordskamera* och visa det riktiga brädet live för de andra. Kameran är ingen spelare och har aldrig ljud. Testas med `node test/kamera.mjs`.
-
-## Miljövariabler
-`PORT`, `TURN_PORT` (3478), `TURN_SECRET`, `TURN_PUBLIC` (host:port, annars Railways TCP-proxy), `DATA_DIR` (annars Railways volym).
-
-## Licenser
-Typsnitt: Chango, Titan One och Familjen Grotesk (OFL). Ikoner: Lucide (ISC).
+## Drift
+Railway-projekt `langbordet`. Driftsätt med angiven commit från grenen `spelkvall`, annars byggs `main`.
+Miljövariabler: `PORT`, `TURN_PORT`, `TURN_SECRET`, `TURN_PUBLIC`, `DATA_DIR`. Typsnitt: Familjen Grotesk (OFL). Ikoner: Lucide (ISC).

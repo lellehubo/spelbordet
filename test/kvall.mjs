@@ -1,0 +1,40 @@
+// A whole evening with the real game on the table. Usage: node test/kvall.mjs [baseURL] [person]
+import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
+const { chromium } = (() => { try { return require('playwright'); } catch { return require('/opt/npm-tools/node_modules/playwright'); } })();
+const BASE = process.argv[2]?.startsWith('http') ? process.argv[2] : 'http://127.0.0.1:8080', SOLO = process.argv.includes('person'), tag = SOLO ? 'p' : 'l', errs = [], finds = new Set(), seen = new Set(), did = {};
+const b = await chromium.launch({ ...(process.env.HTTPS_PROXY && BASE.startsWith('https') ? { proxy: { server: process.env.HTTPS_PROXY } } : {}), args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required'] });
+let code; const D = {}, seats = SOLO ? [['Lelle', 'Stockholm', 412, 915], ['Kerstin', 'Stockholm', 390, 844], ['Anna', 'Skellefteå', 360, 740], ['Peder', 'Skellefteå', 390, 844]] : [['Lelle, Kerstin', 'Stockholm', 1280, 760], ['Anna, Peder', 'Skellefteå', 1180, 820]];
+const page = async (n, w, h, touch) => { const c = await b.newContext({ viewport: { width: w, height: h }, hasTouch: touch, isMobile: touch, permissions: ['camera', 'microphone'] }), p = await c.newPage(); p.on('pageerror', e => errs.push(n + ': ' + e.message)); p.on('console', m => m.type() === 'error' && errs.push(n + ' konsol: ' + m.text())); await p.goto(BASE + (code ? '/?bord=' + code : '/')); return p; };
+for (const [n, pl, w, h] of seats) { const p = await page(n, w, h, SOLO); if (!code) { await p.screenshot({ path: `shots/${tag}-0hall.png` }); await p.click('#new'); } await p.fill('#names', n); await p.fill('#place', pl); await p.click('#sit .btn.big'); await p.waitForSelector('#share'); code ||= await p.evaluate(() => window.__lb.S.code); for (const x of n.split(', ')) D[x] = p; }
+const pages = [...new Set(Object.values(D))], L = D.Lelle, A = D.Anna, st = p => p.evaluate(() => window.__lb.S);
+const shoot = async k => { if (seen.has(k)) return; seen.add(k); await L.waitForTimeout(500); for (const [i, p] of pages.entries()) { await p.screenshot({ path: `shots/${tag}-${k}-${i}.png` });
+  for (const f of await p.evaluate(() => { const o = [], v = e => { const r = e.getBoundingClientRect(); return r.width > 1 && getComputedStyle(e).visibility !== 'hidden'; }, q = s => [...document.querySelectorAll(s)].filter(v); if (document.documentElement.scrollWidth > innerWidth + 1) o.push('sidan för bred'); for (const e of q('.team,.btn,.tile,#prompt p,.face,#live')) { const r = e.getBoundingClientRect(); if (r.left < -2 || r.right > innerWidth + 2) o.push('utanför i sidled: ' + e.className); } for (const e of q('#prompt .btn')) if (e.getBoundingClientRect().bottom > innerHeight || e.getBoundingClientRect().height < 40) o.push('knapp svår att nå: ' + e.textContent); for (const e of q('.tile span')) if (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline') o.push('klippt: ' + e.textContent); const own = q('.team.own li')[0]; if (q('.team').length && !own) o.push('egna brickor saknas'); for (const e of q('.face:not(.self)')) if (e.getBoundingClientRect().height < 70) o.push('för litet ansikte'); return o; })) finds.add(`${k} skärm ${i}: ${f}`); } };
+await shoot('1lobby'); const K = await page('kamera', 844, 390, true); await K.fill('#place', 'Stockholm'); await K.click('#ascam'); await K.waitForSelector('#camself h2');
+await A.waitForFunction(() => { const v = document.querySelector('#live:not([hidden]) video'); return v?.videoWidth > 0; }, null, { timeout: 30000 }); await K.screenshot({ path: `shots/${tag}-kamera.png` }); await shoot('2utan-parti');
+if (SOLO) { await L.click('[data-v=person]'); await L.waitForFunction(() => window.__lb.S.teams.length === 4); } await L.click('#content .big'); await L.waitForSelector('.team.own');
+let n = 0, reload = false; const cnt = k => { did[k] = (did[k] || 0) + 1; }, p = x => Math.random() < x, T0 = Date.now();
+const go = async (pg, sel, r) => { await pg.waitForFunction(r => window.__lb.S.rev >= r, r); await pg.locator(sel).first().click({ timeout: 6000 }); await L.waitForFunction(r => window.__lb.S.rev > r, r, { timeout: 8000 }); };
+const btn = t => `#prompt .btn:has-text("${t}")`;
+while (n++ < 1500 && Date.now() - T0 < 420000) {
+  const s = await st(L), g = s.game, r = s.rev, T = g.turn, by = id => D[s.teams.find(t => t.id === id).name.split(' & ')[0]], tm = id => s.teams.find(t => t.id === id); if (g.phase === 'over') break;
+  if (g.phase === 'place') {
+    const t = s.teams.find(t => !t.ready), have = t.hand.length + t.slots.filter(Boolean).length, taken = s.teams.flatMap(t => [...t.hand, ...t.slots.filter(Boolean)].map(b => b.cat));
+    if (have < 4) { if (!(await L.evaluate(() => document.querySelector('#dlg').open))) { await shoot('3dra'); await L.click(`[data-bag="${t.id}"]`); } const free = s.cats.filter(c => !taken.includes(c)); await go(L, `#dlg [data-cat="${free[Math.floor(Math.random() * free.length)]}"]`, r); if (have === 1) await shoot('4pase'); if (have === 3) await L.waitForFunction(() => !document.querySelector('#dlg').open); }
+    else if (t.hand.length) { const q = by(t.id); await q.waitForFunction(r => window.__lb.S.rev >= r, r); await q.locator(`.team[data-team="${t.id}"] .hand .tile`).first().click(); await shoot('5lagg'); await go(q, `.team[data-team="${t.id}"] li[data-slot="${t.slots.lastIndexOf(null)}"]`, r); }
+    else await go(by(t.id), btn('Klart'), r);
+  } else if (g.phase === 'card') {
+    await shoot('6kort'); const o = s.teams.filter(t => t.id !== T.team);
+    if (tm(T.team).write && !T.write && (!did.skriv || p(.2))) { await go(by(T.team), btn('Alla skriver'), r); cnt('skriv'); continue; }
+    const sw = s.teams.find(t => t.swap && (!did.byt || p(.08)) && !t.done[3]), oth = sw && s.teams.find(t => t !== sw && !t.done[3]);
+    if (oth) { const q = by(sw.id); await q.waitForFunction(r => window.__lb.S.rev >= r, r); await q.click(`[data-swap="${sw.id}"]`); await q.click(`.tile[data-tile="${sw.slots[3].id}"]`); await shoot('7byt'); await go(q, `.tile[data-tile="${oth.slots[3].id}"]`, r); cnt('byt'); continue; }
+    const c = o.find(t => t.challenges && !T.challenges.some(c => c.team === t.id) && (!did.tidig || p(.12))); if (c) { await go(by(c.id), btn('Utmana'), r); cnt('tidig'); continue; }
+    if (!reload && g.round === 2) { reload = true; await A.reload(); await A.click('#back'); await A.waitForSelector('#prompt p'); cnt('omladdning'); }
+    await go(L, btn('Läs frågan'), r);
+  } else if (g.phase === 'question') { const c = s.teams.find(t => t.id !== T.team && t.challenges && !T.challenges.some(c => c.team === t.id) && (!did.sen || p(.15))); if (c) { await go(by(c.id), btn('Utmana'), r); cnt('sen'); continue; } await shoot('8fraga'); await go(by(T.team), T.write ? btn('Alla har skrivit') : btn('Vi har svarat'), r); }
+  else if (g.phase === 'counter') { await shoot('9utmanat'); await go(L, btn('Vänd'), r); }
+  else if (g.phase === 'judge') { const c = T.verdict === null ? null : T.challenges.find(c => c.verdict === null), id = c ? c.team : T.team, j = by(s.teams.find(t => t.id !== id).id); if (T.write && !c) { await shoot('10skriv'); await go(j, btn(['Alla', 'Någon', 'Ingen'][n % 3]), r); } else { await shoot('10dom'); await go(j, p(.55) ? btn('Rätt') : btn('Fel'), r); } }
+  else if (g.phase === 'move') { await shoot('11flytta'); await go(L, '#prompt .btn', r); }
+}
+const e = await st(L); await shoot('12slut'); console.log(SOLO ? 'FYRA MOBILER' : 'EN SKÄRM PER PLATS', '|', e.game.phase, 'runda', e.game.round, e.teams.map(t => `${t.name} ${t.pos}`).join(', '), '| drag', n, JSON.stringify(did)); console.log('störningar:', [...finds].join('\n  ') || 'inga', '\nfel:', errs);
+await L.context().close(); if (SOLO) { await D.Kerstin.waitForFunction(() => { const s = window.__lb.S; return s.audio.Stockholm === JSON.parse(localStorage['sk.id']).id; }, null, { timeout: 9000 }); console.log('ljudet gick över till Kerstin'); }
+await b.close(); process.exit(errs.length || e.game.phase !== 'over' ? 1 : 0);

@@ -20,7 +20,7 @@ const turnHost = () => process.env.TURN_PUBLIC || (process.env.RAILWAY_TCP_PROXY
 const rooms = new Map();                                   // code -> { room, secrets, socks: Map(dev -> ws) }
 if (existsSync(FILE)) try {
   for (const { room, secrets } of JSON.parse(readFileSync(FILE, 'utf8'))) {
-    if (room.v !== 2) { Object.assign(room, { v: 2, game: null, undo: [], pawnPick: {} }); }          // saved before the hens moved in
+    if (room.v !== 3) continue;                              // rooms from the archived games
     for (const d of Object.values(room.devices)) d.online = false;
     rooms.set(room.code, { room, secrets, socks: new Map() });
   }
@@ -66,7 +66,7 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname.startsWith('/api/bord/')) {
     if (limited(req, 40)) return json({ error: 'Vänta en minut' }, 429);
     const r = rooms.get(url.pathname.slice(10).toUpperCase());
-    return r ? json({ code: r.room.code, places: [...new Set(Object.values(r.room.devices).map(d => d.place))], playing: !!r.room.game }) : json({ error: 'Hönsgården finns inte' }, 404);
+    return r ? json({ code: r.room.code, places: [...new Set(Object.values(r.room.devices).map(d => d.place))], playing: !!r.room.game }) : json({ error: 'Rummet finns inte' }, 404);
   }
   let p = path.normalize(decodeURIComponent(url.pathname)).replace(/^([/\\])+/, '') || 'index.html';
   const file = path.join(ROOT, p);
@@ -106,11 +106,11 @@ wss.on('connection', (ws, req) => {
         let room;
         if (m.create) { const code = newCode(); room = { room: newRoom(code), secrets: {}, socks: new Map() }; rooms.set(code, room); }
         else room = rooms.get(String(m.code || '').toUpperCase());
-        if (!room) return tx(ws, { t: 'fatal', msg: 'Den hönsgården finns inte. Kontrollera koden.' });
+        if (!room) return tx(ws, { t: 'fatal', msg: 'Det rummet finns inte. Kontrollera koden.' });
         if (room.secrets[dev] && room.secrets[dev] !== hash(sec)) return tx(ws, { t: 'fatal', msg: 'Platsen är upptagen' });
         seat(room.room, dev, m.names, m.place, m.role);
         r = room; id = dev; r.secrets[id] = hash(sec);
-        const prev = r.socks.get(id); r.socks.set(id, ws); if (prev) { tx(prev, { t: 'fatal', msg: 'Hönsgården öppnades i ett annat fönster' }); prev.close(); }
+        const prev = r.socks.get(id); r.socks.set(id, ws); if (prev) { tx(prev, { t: 'fatal', msg: 'Rummet öppnades i ett annat fönster' }); prev.close(); }
         const cred = credentials(SECRET, r.room.code, id);
         tx(ws, { t: 'welcome', code: r.room.code, ice: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }, { urls: `turn:${turnHost()}?transport=tcp`, ...cred }] });
         push(r); cast(r, { t: 'ev', by: id, ev: [{ k: 'sit' }] }, id); return;
@@ -137,5 +137,5 @@ wss.on('connection', (ws, req) => {
 });
 setInterval(() => { for (const ws of wss.clients) { if (!ws.alive) { ws.terminate(); continue; } ws.alive = false; ws.ping(); } }, 15000).unref();
 
-server.listen(PORT, () => console.log(`Hönshjärnor på port ${PORT}, relä på ${TURN_PORT} (${turnHost()})`));
+server.listen(PORT, () => console.log(`Spelkväll på port ${PORT}, relä på ${TURN_PORT} (${turnHost()})`));
 for (const s of ['SIGTERM', 'SIGINT']) process.on(s, async () => { dirty = true; await save(); process.exit(0); });

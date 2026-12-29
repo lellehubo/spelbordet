@@ -4,7 +4,6 @@ COPY package*.json ./
 RUN npm ci --omit=dev
 COPY server.js ./
 COPY lib ./lib
-COPY data ./data
 COPY public ./public
 ENV NODE_ENV=production
 CMD ["node","server.js"]
