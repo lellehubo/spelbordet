@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Långbordet</title>
+<meta name="description" content="Frågespelet för er som inte sitter i samma rum. Ett bord, två platser, ansiktena först.">
+<meta name="theme-color" content="#161a38">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Långbordet">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/ikon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/ikon-180.png">
+<link rel="preload" href="/fonts/caprasimo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<main id="hall"></main>
+<div id="room" hidden>
+  <header id="bar"></header>
+  <section id="faces" aria-label="Ni runt bordet"></section>
+  <section id="table" aria-label="Spelbordet">
+    <div id="prompt" role="status" aria-live="polite"></div>
+    <div id="lobby"></div>
+    <div id="boardwrap"><div id="board"></div><div id="pawns"></div></div>
+    <div id="cardwrap"></div>
+    <div id="others"></div>
+    <div id="mine"></div>
+  </section>
+</div>
+<div id="toast" role="alert"></div>
+<div id="fx" aria-hidden="true"></div>
+<dialog id="dlg"></dialog>
+<script type="module" src="/app.js"></script>
+</body>
+</html>
