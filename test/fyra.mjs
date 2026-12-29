@@ -2,7 +2,7 @@
 import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
 const { chromium } = (() => { try { return require('playwright'); } catch { return require('/opt/npm-tools/node_modules/playwright'); } })();
 const BASE = process.argv[2]?.startsWith('http') ? process.argv[2] : 'http://127.0.0.1:8080', RELAY = process.argv.includes('relay'), errs = [];
-const b = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required'] });
+const b = await chromium.launch({ ...(process.env.HTTPS_PROXY && BASE.startsWith('https') ? { proxy: { server: process.env.HTTPS_PROXY } } : {}), args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required'] });
 let code; const P = {};
 for (const [n, pl] of [['Lelle', 'Stockholm'], ['Kerstin', 'Stockholm'], ['Anna', 'Skellefteå'], ['Peder', 'Skellefteå']]) {
   const c = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, permissions: ['camera', 'microphone'] }), p = P[n] = await c.newPage();

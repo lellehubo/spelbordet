@@ -5,7 +5,7 @@ const require = createRequire(import.meta.url);
 const { chromium } = (() => { try { return require('playwright'); } catch { return require('/opt/npm-tools/node_modules/playwright'); } })();
 const BASE = process.argv[2] || 'http://127.0.0.1:8080', RELAY = process.argv.includes('relay'), OUT = 'shots'; mkdirSync(OUT, { recursive: true });
 const errs = [], log = (...a) => console.log(...a);
-const b = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required'] });
+const b = await chromium.launch({ ...(process.env.HTTPS_PROXY && BASE.startsWith('https') ? { proxy: { server: process.env.HTTPS_PROXY } } : {}), args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required'] });
 async function sit(name, place, code, vp, touch) {
   const c = await b.newContext({ viewport: vp, hasTouch: !!touch, isMobile: !!touch, permissions: ['camera', 'microphone'] }), p = await c.newPage();
   p.on('pageerror', e => errs.push(name + ': ' + e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(name + ' konsol: ' + m.text()); });
