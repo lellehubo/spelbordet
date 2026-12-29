@@ -33,7 +33,7 @@ async function lay(p) {
 await lay(B); for (let i = 0; i < 4; i++) { await C.locator('.own .hand .tile').first().tap(); await C.locator(`.own .plate[data-slot="${i}"]`).tap(); await C.waitForTimeout(250); }
 log('dukat', (await st(A)).game.teams.map(t => t.plates.map(x => x?.cat)));
 await A.click('#prompt .btn'); await B.click('#prompt .btn'); await A.waitForTimeout(800); await shot(all, '5-kort');
-const own = { t0: A, t1: B }; let guard = 0, forks = 0, swaps = 0, drags = 0, seen = new Set();
+const own = { t0: A, t1: B }; let guard = 0, eggs = 0, swaps = 0, drags = 0, seen = new Set();
 while (guard++ < 700) {
   const s = await st(A), g = s.game, T = g.turn, snap = async k => { if (!seen.has(k)) { seen.add(k); await A.waitForTimeout(750); await shot(all, k); } };
   if (g.phase === 'over') break;
@@ -41,17 +41,17 @@ while (guard++ < 700) {
   const go = async (p, sel) => { await p.waitForFunction(r => window.__lb.S.rev >= r, s.rev); await p.click(sel, { timeout: 5000 }); await A.waitForFunction(r => window.__lb.S.rev > r, s.rev, { timeout: 6000 }); };
   if (g.phase === 'place') { const t = g.teams.find(t => !t.ready), p = own[t.id]; if (t.hand.length) { await p.waitForFunction(r => window.__lb.S.rev >= r, s.rev); await p.locator('.own .hand .tile').first().click(); await go(p, `.own .plate[data-slot="${t.plates.findIndex(x => !x)}"]`); } else await go(p, '#prompt .btn'); }
   else if (g.phase === 'card') {
-    if (!swaps && g.teams.find(t => t.id === 't0').spoon) { swaps++; await A.click('.own .tool.spoon'); await A.waitForTimeout(200); await A.screenshot({ path: `${OUT}/6-skicka.png` }); await A.click('#mine .plate[data-slot="3"] .tile'); await A.click('#others .plate[data-slot="3"] .tile'); await A.waitForTimeout(700); continue; }
+    if (!swaps && g.teams.find(t => t.id === 't0').fox) { swaps++; await A.click('.own .tool.fox'); await A.waitForTimeout(200); await A.screenshot({ path: `${OUT}/6-skicka.png` }); await A.click('#mine .plate[data-slot="3"] .tile'); await A.click('#others .plate[data-slot="3"] .tile'); await A.waitForTimeout(700); continue; }
     await go(opp, '#prompt .btn:has-text("Läs kortet")');
   } else if (g.phase === 'question') {
     await snap('7-fraga');
-    if (forks < 3 && !T.forks.length && g.teams.find(t => t.id === oid).forks) {
-      forks++; await opp.waitForSelector('.tool.fork.can'); const f = await opp.locator('.own .tool.fork').boundingBox(), c = await opp.locator('.card').boundingBox();
+    if (eggs < 3 && !T.eggs.length && g.teams.find(t => t.id === oid).eggs) {
+      eggs++; await opp.waitForSelector('.tool.egg.can'); const f = await opp.locator('.own .tool.egg').boundingBox(), c = await opp.locator('.card').boundingBox();
       await opp.mouse.move(f.x + 12, f.y + 20); await opp.mouse.down(); await opp.mouse.move(f.x, c.y + c.height, { steps: 5 }); await opp.mouse.move(c.x + c.width / 2, c.y + c.height * .7, { steps: 6 }); await opp.mouse.up(); await A.waitForFunction(r => window.__lb.S.rev > r, s.rev, { timeout: 4000 }); continue;
     }
     await go(act, '#prompt .btn:has-text("Vi har svarat")');
   } else if (g.phase === 'counter') { await snap('8-mothugg'); await go(A, '#prompt .btn'); }
-  else if (g.phase === 'judge') { await snap('9-dom'); const f = T.verdict === null ? null : T.forks.find(f => f.verdict === null), p = f ? own[f.team === 't0' ? 't1' : 't0'] : opp; await go(p, f ? '#prompt .yes' : forks < 3 && T.forks.length ? '#prompt .no' : Math.random() < .7 ? '#prompt .yes' : '#prompt .no'); }
+  else if (g.phase === 'judge') { await snap('9-dom'); const f = T.verdict === null ? null : T.eggs.find(f => f.verdict === null), p = f ? own[f.team === 't0' ? 't1' : 't0'] : opp; await go(p, f ? '#prompt .yes' : eggs < 3 && T.eggs.length ? '#prompt .no' : Math.random() < .7 ? '#prompt .yes' : '#prompt .no'); }
   else if (g.phase === 'move') {
     const m = T.moves[0], p = own[m.team], t = g.teams.find(t => t.id === m.team); await p.waitForFunction(r => window.__lb.S.rev >= r, s.rev); await p.waitForTimeout(150);
     if (drags < 3) {
@@ -60,7 +60,7 @@ while (guard++ < 700) {
     } else await go(p, '#prompt .btn');
   }
 }
-const e = (await st(A)).game; log('slut', { steg: guard, runda: e.round, fas: e.phase, pos: e.teams.map(t => t.pos), gafflar: forks, byten: swaps, drag: drags });
+const e = (await st(A)).game; log('slut', { steg: guard, runda: e.round, fas: e.phase, pos: e.teams.map(t => t.pos), gafflar: eggs, byten: swaps, drag: drags });
 await A.waitForTimeout(2600); await shot(all, '11-vinst');
 await A.click('#prompt .btn'); await A.waitForTimeout(500); await B.click('#cheers'); await A.waitForTimeout(900); await shot(all, '12-skal'); await A.waitForTimeout(3500);
 await A.click('#menu'); await A.waitForTimeout(300); await A.screenshot({ path: `${OUT}/13-meny.png` }); await A.click('#mr'); await A.waitForTimeout(200); await A.screenshot({ path: `${OUT}/14-regler.png` }); await A.click('.shutx');
