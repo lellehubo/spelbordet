@@ -7,9 +7,11 @@ const open = async (n, code, w, h) => { const c = await b.newContext({ viewport:
 const sit = async (p, n, pl) => { await p.fill('#names', n); await p.fill('#place', pl); await p.click('#sit .btn.big'); await p.waitForSelector('#bar .codebtn'); };
 const L = await open('L', '', 1280, 760); await sit(L, 'Lelle, Kerstin', 'Stockholm'); const code = await L.evaluate(() => window.__lb.S.code);
 const A = await open('A', code, 1180, 820); await sit(A, 'Anna', 'Skellefteå'); const P = await open('P', code, 390, 844); await sit(P, 'Peder', 'Skellefteå');
-await L.click('[data-set=deck][data-v=lada]'); await L.waitForSelector('#cats'); await L.waitForTimeout(400); await L.screenshot({ path: 'shots/k-lobby.png' }); await L.click('.start');
 const K = await open('K', code, 844, 390); await K.fill('#place', 'Stockholm'); await K.click('#ascam'); await K.waitForSelector('#camself h2');
 const seen = p => p.waitForFunction(() => { const v = document.querySelector('#live:not([hidden]) video'); return v && v.videoWidth > 0; }, null, { timeout: 30000 }); await seen(A); await seen(P); await A.waitForTimeout(1500);
+await A.waitForTimeout(600); await A.screenshot({ path: 'shots/k-riktigt.png' }); console.log('utan parti:', await A.locator('#prompt p').textContent());
+await L.click('[data-set=deck][data-v=lada]'); await L.waitForSelector('#cats'); await L.waitForTimeout(400); await L.screenshot({ path: 'shots/k-lobby.png' }); await L.click('.start');
+await A.waitForSelector('.own .hand .tile');
 console.log('ser brädet', await A.evaluate(() => { const v = document.querySelector('#live video'); return [v.videoWidth, v.videoHeight]; }), 'Lelle ser knappen:', await L.isVisible('#livebtn'), '| ansikten hos Anna:', await A.locator('.face:not(.self)').count(), '|', await K.locator('.seen').textContent());
 await A.screenshot({ path: 'shots/k-platta.png' }); await P.screenshot({ path: 'shots/k-mobil.png' }); await K.screenshot({ path: 'shots/k-kamera.png' });
 await A.click('#live button'); await A.waitForTimeout(500); await A.screenshot({ path: 'shots/k-stor.png' }); await A.click('#live button'); await K.click('#crot'); await A.waitForSelector('#live[data-rot="1"]');

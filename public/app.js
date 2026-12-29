@@ -258,7 +258,7 @@ function flip(before) {
 function prompt() {
   const g = G(), el = $('#prompt'); let txt = '', btn = '';
   const B = (a, t, c = '') => `<button class="btn ${c}" data-do='${JSON.stringify(a)}'>${t}</button>`;
-  if (!g) { txt = S.teams.length < 2 ? 'Vänta in de andra, eller dela länken.' : 'Välj pjäser och tryck på Börja när alla sitter.'; }
+  if (!g) { txt = ui.live && cams().length ? 'Ni ser det riktiga brädet. Spela som ni brukar.' : S.teams.length < 2 ? 'Vänta in de andra, eller dela länken.' : 'Välj pjäser och tryck på Börja när alla sitter.'; }
   else {
     const T = g.turn, t = T && team(T.team), nm = x => `<b style="--team:${color(x)}">${esc(x.name)}</b>`, tile = curTile();
     if (g.phase === 'place') {
