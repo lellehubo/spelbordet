@@ -19,7 +19,9 @@ export const spoon = c => `<svg viewBox="0 0 28 96" aria-hidden="true"><path d="
 export const candle = () => `<svg viewBox="0 0 28 96" aria-hidden="true"><path d="M7 42h14v44c0 4-14 4-14 0Z" fill="#fff8e6"/><path d="M7 42h5v47c-3 0-5-1-5-3Z" fill="#e3d2a8"/><path d="M14 36v8" stroke="#3a2a10" stroke-width="2"/><path class="flame" d="M14 8c8 11 9 16 9 20a9 9 0 0 1-18 0c0-4 1-9 9-20Z" fill="#ff9d1f"/><path class="flame" d="M14 19c3 5 4 7 4 10a4 4 0 0 1-8 0c0-3 1-5 4-10Z" fill="#fff0a8"/></svg>`;
 export const icon = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${UI[n]}</svg>`;
 
+const LIKE = { Geografi: 'Kartan', Historia: 'Förr i tiden', Natur: 'Naturen', 'Mat & dryck': 'Köket', Litteratur: 'Böcker', Tv: 'Tv-soffan', Sport: 'Idrott', Vetenskap: 'Labbet', Teknik: 'Prylar', Design: 'Konst', Arkitektur: 'Stockholm', Religion: 'Myter', Blandat: 'Siffror' };
 export const cat = name => {
+  name = LIKE[name] || name;
   if (CAT[name]) return CAT[name];
   let h = 0; for (const ch of name) h = (h * 31 + ch.codePointAt(0)) >>> 0;
   return { c: GLAZE[h % GLAZE.length], i: UI.star };

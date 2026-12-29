@@ -96,3 +96,19 @@ test('300 random full games terminate with legal state', () => {
   }
 });
 test('toast steps are inside the track', () => { for (const g of [20, 30, 42]) assert.ok(toastSteps(g).every(s => s > 0 && s < g)); });
+test('board camera is no player, never owns sound and counts as nobody', () => {
+  const r = newRoom('X'); seat(r, 'k', [], 'Stockholm', 'kamera'); assert.equal(r.audio.Stockholm, undefined);
+  seat(r, 'a', ['Lelle'], 'Stockholm'); seat(r, 'b', ['Anna'], 'Skellefteå'); assert.equal(deriveTeams(r).length, 2); assert.equal(r.audio.Stockholm, 'a'); assert.deepEqual(controls(r, 'k'), []);
+  r.settings.deck = 'lada'; apply(r, 'a', { t: 'start' }); assert.equal(view(r, 'a').categories, 20); lay(r); apply(r, dev(r, r.game.turn.team), { t: 'read' }); assert.equal(r.game.phase, 'question');
+  apply(r, 'k', { t: 'rot' }); assert.equal(r.devices.k.rot, 1);
+});
+test('house rules: early and late forks score as the table decided', () => {
+  for (const [early, want] of [[true, 4], [false, 1]]) {
+    const r = table(); apply(r, 'a', { t: 'settings', set: { early: 4, late: 1, loss: 2, junk: 9 } }); apply(r, 'a', { t: 'start' }); lay(r); r.game.teams.forEach(t => t.pos = 9);
+    const T = r.game.turn.team, O = other(r, T), a = dev(r, T), b = dev(r, O);
+    if (early) apply(r, b, { t: 'fork', team: O }); apply(r, b, { t: 'read' }); if (!early) apply(r, b, { t: 'fork', team: O });
+    apply(r, a, { t: 'answered' }); apply(r, b, { t: 'flip' }); apply(r, b, { t: 'judge', ok: false }); apply(r, a, { t: 'judge', ok: true });
+    assert.deepEqual(r.game.turn.moves, [{ team: O, steps: want }]);
+  }
+  const r = table(); apply(r, 'a', { t: 'settings', set: { late: 0 } }); apply(r, 'a', { t: 'settings', set: { late: 99 } }); assert.equal(r.settings.late, 0);
+});

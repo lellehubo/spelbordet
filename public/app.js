@@ -26,12 +26,12 @@ function hall(msg = '') {
     ${logo()}<h1>Långbordet</h1>
     <p class="lead">Ett frågespel för er som inte sitter i samma rum. Ansiktena först, brickorna framför er.</p>
     ${msg ? `<p class="fault" role="alert">${esc(msg)}</p>` : ''}
-    ${back ? `<button class="btn big" id="back">Sätt er vid ${esc(last.code)} igen<small>${esc(last.names.join(' & '))}, ${esc(last.place)}</small></button><div class="or">eller</div>` : ''}
+    ${back ? `<button class="btn big" id="back">Sätt er vid ${esc(last.code)} igen<small>${last.role ? 'Bordskamera' : esc(last.names.join(' & '))}, ${esc(last.place)}</small></button><div class="or">eller</div>` : ''}
     <div class="two">${invited && !back ? '' : `<button class="btn ${back ? 'ghost' : 'big'}" id="new">Duka ett nytt bord</button>`}
     <form id="codeform"><label for="code">Har ni fått en bordskod?</label><div class="row"><input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="8" placeholder="t.ex. BALUKO42" value="${esc(back ? '' : invited)}"><button class="btn">Till bordet</button></div></form></div>
     <button class="link" id="rules">Så spelar ni</button></div>`;
   $('#new')?.addEventListener('click', () => sitForm(null, []));
-  $('#back')?.addEventListener('click', () => { unlock(); sit(last.code, last.names, last.place); });
+  $('#back')?.addEventListener('click', () => { unlock(); sit(last.code, last.names, last.place, last.role); });
   $('#rules').onclick = rules;
   $('#codeform').onsubmit = async e => {
     e.preventDefault(); const c = $('#code').value.trim().toUpperCase(); if (!c) return $('#code').focus();
@@ -45,6 +45,7 @@ function hall(msg = '') {
 }
 
 async function getMedia(cam, mic) {
+  if (seatInfo?.role) { try { const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 15 } } }); s.getVideoTracks()[0].contentHint = 'detail'; return s; } catch { return null; } }
   if (!navigator.mediaDevices?.getUserMedia) return null;
   const video = { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 }, facingMode: 'user', ...(cam ? { deviceId: { exact: cam } } : {}) };
   const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, ...(mic ? { deviceId: { exact: mic } } : {}) };
@@ -63,8 +64,9 @@ function sitForm(c, places) {
     <input id="place" required maxlength="24" placeholder="Stockholm" list="places" value="${esc(last.place || '')}" autocomplete="off"><datalist id="places">${places.map(p => `<option value="${esc(p)}">`).join('')}</datalist>
     ${places.length ? `<div class="chips">${places.map(p => `<button type="button" class="chip" data-p="${esc(p)}">${esc(p)}</button>`).join('')}</div>` : ''}
     <p class="hint">Sitter flera skärmar i samma rum ska ni ange samma plats. Då sköter appen ljudet så att det inte blir rundgång.</p>
-    <button class="btn big">Sätt er vid bordet</button><button type="button" class="link" id="cancel">Tillbaka</button></form>`;
+    <button class="btn big">Sätt er vid bordet</button>${c ? '<button type="button" class="link" id="ascam">Använd den här mobilen som bordskamera</button>' : ''}<button type="button" class="link" id="cancel">Tillbaka</button></form>`;
   $$('.chip').forEach(b => b.onclick = () => { $('#place').value = b.dataset.p; });
+  if (c) $('#ascam').onclick = async () => { const place = $('#place').value.trim(); if (!place) { $('#place').focus(); return toast('Skriv först var ni är.'); } unlock(); await ready; stream?.getTracks().forEach(t => t.stop()); stream = null; sit(c, [], place, 'kamera'); };
   $('#cancel').onclick = () => { history.replaceState(null, '', location.pathname + (slot ? '?enhet=' + slot : '')); params.delete('bord'); stream?.getTracks().forEach(t => t.stop()); stream = null; hall(); };
   const ready = getMedia().then(s => { stream = s; const v = $('#pv'); if (!v) return; if (s?.getVideoTracks().length) { v.srcObject = s; $('#pvtxt').hidden = true; } else $('#pvtxt').textContent = 'Ingen kamera. Tillåt kamera och mikrofon i webbläsaren, eller spela med bara ljud eller pjäs.'; });
   $('#sit').onsubmit = async e => {
@@ -76,11 +78,11 @@ function sitForm(c, places) {
 }
 
 /* ================= Connection ================= */
-async function sit(c, names, place) {
-  code = c; seatInfo = { names, place }; quit = false;
+async function sit(c, names, place, role) {
+  code = c; seatInfo = { names, place, role }; quit = false;
   stream ||= await getMedia();
   mesh = new Mesh({ me: ident.id, send: (to, d) => tx({ t: 'sig', to, d }), onChange: () => faces() });
-  mesh.stream = stream; connect();
+  mesh.stream = stream; mesh.board = !!role; mesh.deaf = id => !!S?.devices[id]?.role; connect();
   keepAwake();
 }
 const tx = o => { if (ws?.readyState === 1) { ws.send(JSON.stringify(o)); return true; } return false; };
@@ -116,7 +118,7 @@ addEventListener('online', () => { if (ws?.readyState > 1 && !quit && code) { re
 
 function leave(msg) {
   quit = true; for (const id of [...(mesh?.peers.keys() || [])]) mesh.drop(id);
-  ws?.close(); stream?.getTracks().forEach(t => t.stop()); stream = null; S = prev = null; $('#faces').innerHTML = ''; document.body.className = ''; hall(msg);
+  ws?.close(); stream?.getTracks().forEach(t => t.stop()); stream = null; S = prev = null; $('#faces').innerHTML = ''; $('#camself').innerHTML = ''; $('#camself').hidden = true; $('#live').innerHTML = ''; ui.live = ui.camsSeen = 0; seatInfo = null; document.body.className = ''; hall(msg);
 }
 let lock; async function keepAwake() { try { lock = await navigator.wakeLock?.request('screen'); } catch {} }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && code && !quit) keepAwake(); });
@@ -127,7 +129,9 @@ const mineIs = id => S.mine.includes(id), solo = () => Object.values(S.devices).
 const canJudge = id => solo() || S.mine.some(m => m !== id);
 const steps = n => Math.abs(n) === 1 ? '1 steg' : Math.abs(n) + ' steg';
 const curTile = () => { const T = G()?.turn; return T && team(T.team).plates[T.slot]; };
+const cams = () => Object.values(S.devices).filter(d => d.role && d.online && d.place !== S.devices[ident.id]?.place);
 function effView() {
+  if (ui.live && cams().length) return 'bord';
   if (ui.view !== 'folj') return ui.view;
   return ['question', 'counter', 'judge'].includes(G()?.phase) ? 'ansikten' : 'bord';
 }
@@ -136,11 +140,12 @@ function effView() {
 function bar() {
   $('#bar').innerHTML = `<button id="share" class="codebtn" title="Bjud hit"><b>Långbordet</b><span>${esc(code)}</span>${icon('share-2')}</button>
     <div class="seg" role="radiogroup" aria-label="Vy">${[['bord', 'Bordet'], ['folj', 'Följ spelet'], ['ansikten', 'Ansiktena']].map(([k, t]) => `<button role="radio" data-view="${k}" aria-checked="${ui.view === k}">${t}</button>`).join('')}</div>
-    <div class="tools"><button id="knock" title="Knacka i bordet" aria-label="Knacka i bordet">${icon('hand')}</button><button id="cheers" title="Skåla" aria-label="Skåla">${icon('wine')}</button>
+    <div class="tools"><button id="livebtn" hidden aria-pressed="false">${icon('video')}<span>Brädet live</span></button><button id="knock" title="Knacka i bordet" aria-label="Knacka i bordet">${icon('hand')}</button><button id="cheers" title="Skåla" aria-label="Skåla">${icon('wine')}</button>
     <button id="whisper" title="Viska: stäng av ljudet från er medan ni överlägger" aria-label="Viska" aria-pressed="false">${icon('ear')}<span>Viska</span></button>
     <button id="mic" aria-label="Mikrofon">${icon('mic')}</button><button id="cam" aria-label="Kamera">${icon('video')}</button><button id="menu" aria-label="Meny">${icon('menu')}</button></div>`;
   $$('#bar [data-view]').forEach(b => b.onclick = () => { ui.view = b.dataset.view; store.set('view', ui.view); render(); });
   $('#share').onclick = share; $('#menu').onclick = menu;
+  $('#livebtn').onclick = () => { const n = cams().length; ui.live = ui.live >= n ? 0 : (ui.live || 0) + 1; render(); };
   $('#knock').onclick = () => { eph({ k: 'knock' }); knock(ident.id); };
   $('#cheers').onclick = () => { eph({ k: 'cheers' }); cheers(ident.id); };
   $('#whisper').onclick = () => act({ t: 'whisper', on: !S.whisper[S.devices[ident.id].place] });
@@ -156,6 +161,7 @@ async function share() {
 function faces() {
   if (!S) return;
   const me = S.devices[ident.id]; if (!me) return;
+  if (me.role) { mesh.sync(Object.values(S.devices).filter(d => d.place !== me.place && !d.role && (d.online || mesh.peers.has(d.id))).map(d => d.id)); return camself(me); }
   const audioHere = S.audio[me.place] === ident.id, whisper = !!S.whisper[me.place];
   stream?.getAudioTracks().forEach(t => { t.enabled = audioHere && ui.mic && !whisper; });
   stream?.getVideoTracks().forEach(t => { t.enabled = ui.cam; });
@@ -163,7 +169,7 @@ function faces() {
   set('#mic', ui.mic && audioHere, 'mic', 'mic-off'); set('#cam', ui.cam && !!stream?.getVideoTracks().length, 'video', 'video-off');
   const w = $('#whisper'); w?.classList.toggle('on', whisper); w?.setAttribute('aria-pressed', whisper);
 
-  const far = Object.values(S.devices).filter(d => d.place !== me.place).sort((a, b) => a.place.localeCompare(b.place) || a.id.localeCompare(b.id));
+  const away = Object.values(S.devices).filter(d => d.place !== me.place && !(me.role && d.role)), far = away.filter(d => !d.role).sort((a, b) => a.place.localeCompare(b.place) || a.id.localeCompare(b.id));
   const box = $('#faces'), g = G(), T = g?.turn, want = new Set(['me', ...far.map(d => d.id)]);
   $$('.face', box).forEach(f => { if (!want.has(f.dataset.dev)) f.remove(); });
   const teamsFor = d => S.teams.filter(t => t.members.some(m => d.names.some(n => m === d.place + '|' + n.toLowerCase())));
@@ -196,12 +202,33 @@ function faces() {
   if (!far.length && !empty) { empty = document.createElement('div'); empty.className = 'empty'; empty.innerHTML = `<p>Andra sidan bordet är tom.</p><button class="btn">Bjud hit någon</button><small>Koden är ${esc(code)}</small>`; $('button', empty).onclick = share; box.prepend(empty); }
   if (far.length) empty?.remove();
   box.dataset.n = far.length;
-  mesh.sync(far.filter(d => d.online || mesh.peers.has(d.id)).map(d => d.id));
+  live(); mesh.sync(away.filter(d => d.online || mesh.peers.has(d.id)).map(d => d.id));
 }
 setInterval(() => { if (!S || !mesh) return; for (const id of mesh.peers.keys()) $(`.face[data-dev="${id}"]`)?.classList.toggle('talking', mesh.level(id) > .03); }, 200);
 
 /* ================= Render ================= */
 const put = (el, html) => { if (el.h !== html) { el.h = html; el.innerHTML = html; return true; } };
+
+/** The real board, filmed by an extra phone at another place. */
+function live() {
+  const c = cams(), el = $('#live'), b = $('#livebtn');
+  if (c.length > (ui.camsSeen || 0)) { ui.live = 1; toast(`${c[0].place} visar sitt riktiga bräde.`); setTimeout(render); } ui.camsSeen = c.length;
+  b.hidden = !c.length; const on = !!(ui.live && c.length), d = on && c[Math.min(ui.live, c.length) - 1];
+  b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); el.hidden = !on; document.body.classList.toggle('liveon', on);
+  if (!on) return;
+  if (!el.children.length) { el.innerHTML = '<video autoplay playsinline muted></video><span></span><button class="btn ghost"></button>'; const b = $('button', el), t = () => { b.textContent = document.body.classList.contains('livebig') ? 'Mindre' : 'Större'; }; b.onclick = () => { document.body.classList.toggle('livebig'); t(); }; t(); }
+  const v = $('video', el), src = mesh.peers.get(d.id)?.stream || null; v.muted = true; if (v.srcObject !== src) { v.srcObject = src; v.play().catch(() => {}); }
+  el.dataset.rot = d.rot || 0; $('span', el).textContent = `Brädet i ${d.place}`;
+}
+function camself(me) {
+  const el = $('#camself'); el.hidden = false; $('#room').hidden = true;
+  if (!el.children.length) {
+    el.innerHTML = `<video autoplay playsinline muted></video><div><h2>Bordskamera i ${esc(me.place)}</h2><p>Ställ mobilen högt och rikta den rakt ner mot brädet. De andra ser det här.</p><p class="seen"></p><button class="btn" id="crot">Vrid bilden</button><button class="btn ghost" id="cout">Sluta filma</button></div>`;
+    $('#crot').onclick = () => act({ t: 'rot' }); $('#cout').onclick = () => { quit = true; tx({ t: 'leave' }); store.set('seat' + slot, null); setTimeout(leave, 80); };
+  }
+  const v = $('video', el); if (v.srcObject !== stream) { v.srcObject = stream; v.play().catch(() => {}); } el.dataset.rot = me.rot || 0;
+  const n = [...mesh.peers.values()].filter(p => p.state === 'connected').length; $('.seen', el).textContent = !stream ? 'Kameran är avstängd. Tillåt kamera i webbläsaren och försök igen.' : n ? `${n} ${n === 1 ? 'skärm' : 'skärmar'} ser brädet nu.` : 'Väntar på att någon på en annan plats ska titta.';
+}
 
 function render() {
   if (!S || !$('#bar').children.length) return;
@@ -210,7 +237,7 @@ function render() {
   $$('#bar [data-view]').forEach(b => b.setAttribute('aria-checked', b.dataset.view === ui.view));
   if (g?.phase !== 'card') ui.swap = null;
   if (g?.phase !== 'place') ui.sel = null;
-  faces(); prompt();
+  faces(); if (S.devices[ident.id]?.role) return; prompt();
   if (!g) { lobby(); $('#pawns').innerHTML = ''; ui.spots.clear(); $('#others').h = $('#mine').h = null; return; }
   put($('#lobby'), '');
   const rects = new Map($$('.tile').map(e => [e.dataset.tile, e.getBoundingClientRect()]));
@@ -241,7 +268,7 @@ function prompt() {
     } else if (g.phase === 'card') {
       txt = ui.swap ? (ui.swap.tiles.length ? 'Välj en bricka hos ett annat lag.' : 'Välj första brickan att skicka runt.') : `${nm(t)} står på tur: <b>${esc(tile.cat)}</b> för ${steps(T.slot + 1)}.`;
       if (ui.swap) btn = '<button class="btn ghost" data-ui="noswap">Avbryt</button>';
-      else if (solo() || S.mine.some(id => id !== T.team)) btn = B({ t: 'read' }, 'Läs kortet');
+      else if (solo() || S.settings.deck === 'lada' || S.mine.some(id => id !== T.team)) btn = B({ t: 'read' }, 'Läs kortet');
     } else if (g.phase === 'question') {
       if (mineIs(T.team)) { txt = 'Er fråga. Överlägg och säg svaret högt.'; btn = B({ t: 'answered' }, 'Vi har svarat'); }
       else txt = `${nm(t)} svarar. Vet ni bättre? Stick in gaffeln under kortet.`;
@@ -268,17 +295,17 @@ function lobby() {
     <div class="opts"><div><h3>Lag</h3>${seg('form', [['plats', 'En plats, ett lag'], ['person', 'Var och en för sig'], ['blandat', 'Blanda platserna']])}</div>
     <div><h3>Kväll</h3>${seg('length', [['kort', 'Kort'], ['lagom', 'Lagom'], ['lang', 'Lång']])}</div>
     <div><h3>Frågor</h3>${seg('deck', [['inbyggd', 'Bordets egna'], ['lada', 'Vår egen låda'], ['egna', 'Egenskrivna']])}</div>
-    ${s.deck === 'lada' ? `<div class="wide"><h3>Kategorier i er låda</h3><textarea id="cats" rows="3" placeholder="Skriv kategorierna som finns på era kort, med komma emellan. Lämnas fältet tomt används bordets egna.">${esc(s.ownCats)}</textarea><p class="hint">Den som har lådan läser frågan högt. Appen sköter brickor, gafflar och pjäser.</p></div>` : ''}
+    ${s.deck === 'lada' ? `<div class="wide"><h3>Kategorier i er låda</h3><textarea id="cats" rows="3" placeholder="Ämnena på era kort, med komma emellan.">${esc(s.ownCats)}</textarea><div class="house"><h3>Husregler för mothugg</h3>${[['early', 'Rätt, lagt innan kortet lästs'], ['late', 'Rätt, lagt efter att kortet lästs'], ['loss', 'Fel, steg bakåt']].map(([k, t]) => `<label>${t}<select data-rule="${k}">${[0, 1, 2, 3, 4, 5].map(n => `<option ${s[k] === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`).join('')}</div><p class="hint">Ändra så att ämnena stämmer med era kort. Den som har lådan läser frågan högt. Vill de andra se ert riktiga bräde? Öppna länken på en extra mobil, ange samma plats och välj bordskamera.</p></div>` : ''}
     ${s.deck === 'egna' ? `<div class="wide"><h3>Egna frågor</h3><textarea id="own" rows="5" placeholder="Kategori; Fråga; Svar">${esc(s.own)}</textarea><p class="hint">En fråga per rad: kategori; fråga; svar. Minst fyra kategorier. Just nu: ${S.categories}.</p></div>` : ''}</div>
     <button class="btn big start" data-do='{"t":"start"}' ${S.teams.length < 2 ? 'disabled' : ''}>Börja kvällen</button>`);
 }
 
 /* ---------- plates, tiles, cutlery ---------- */
-function tileHtml(b, cls = '', tag = 'button') { const c = cat(b.cat); return `<${tag} class="tile ${cls}" data-tile="${b.id}" style="--c:${c.c}" aria-label="${esc(b.cat)}">${catIcon(b.cat)}<span>${esc(b.cat)}</span></${tag}>`; }
+function tileHtml(b, cls = '', tag = 'button') { if (b.cat.length > 11) cls += ' long'; const c = cat(b.cat); return `<${tag} class="tile ${cls}" data-tile="${b.id}" style="--c:${c.c}" aria-label="${esc(b.cat)}">${catIcon(b.cat)}<span>${esc(b.cat)}</span></${tag}>`; }
 
 function setting(t, own) {
   const g = G(), T = g.turn, col = color(t), cur = T && T.team === t.id && ['card', 'question', 'counter', 'judge'].includes(g.phase);
-  const canFork = own && g.phase === 'question' && T.team !== t.id, forked = T?.forks.some(f => f.team === t.id);
+  const canFork = own && ['card', 'question'].includes(g.phase) && T.team !== t.id && !ui.swap, forked = T?.forks.some(f => f.team === t.id);
   const canSpoon = own && g.phase === 'card' && t.spoon > 0, canCandle = own && g.phase === 'question' && T.team === t.id && t.candle > 0 && T.q;
   const tool = (k, n, art, on, label, tip) => `<button class="tool ${k} ${on ? 'can' : ''}" data-tool="${k}" data-team="${t.id}" ${on ? '' : 'disabled'} aria-label="${label}: ${n} kvar" title="${tip}">${n ? Array.from({ length: Math.min(n, 4) }, () => art).join('') : `<i class="gone">${art}</i>`}${own ? `<span>${label}</span>` : ''}</button>`;
   return `<div class="setting ${own ? 'own' : ''} ${cur ? 'cur' : ''} ${t.ready ? 'ready' : ''}" data-team="${t.id}" style="--team:${col}">
@@ -289,7 +316,7 @@ function setting(t, own) {
       <em>${i + 1}</em>${b ? tileHtml(b, (pickable ? 'pick ' : '') + (picked ? 'picked ' : '') + (ui.sel === b.id ? 'sel' : ''), own || ui.swap ? 'button' : 'div') : `<small>${COURSE[i]}</small>`}${t.done[i] ? `<i class="mark">${icon(t.done[i] === 'ratt' ? 'check' : 'x')}</i>` : ''}</div>`;
     }).join('')}</div>
     ${t.hand.length ? `<div class="hand" data-hand="${t.id}">${t.hand.map(b => tileHtml(b, ui.sel === b.id ? 'sel' : '', own ? 'button' : 'div')).join('')}</div>` : ''}
-    <div class="cutlery">${tool('fork', t.forks, fork(col), canFork, forked ? 'Ta tillbaka' : 'Mothugg', 'Mothugg: rätt ger 2 steg, fel kostar 1')}${tool('spoon', t.spoon, spoon(col), canSpoon, 'Skicka runt', 'Skicka runt: byt plats på två brickor')}${tool('candle', t.candle, candle(), canCandle, 'Ny fråga', 'Ljuset: byt fråga i samma ämne, en gång per kväll')}</div></div>`;
+    <div class="cutlery">${tool('fork', t.forks, fork(col), canFork, forked ? 'Ta tillbaka' : 'Mothugg', 'Mothugg: lägg gaffeln under kortet om ni vet bättre')}${tool('spoon', t.spoon, spoon(col), canSpoon, 'Skicka runt', 'Skicka runt: byt plats på två brickor')}${tool('candle', t.candle, candle(), canCandle, 'Ny fråga', 'Ljuset: byt fråga i samma ämne, en gång per kväll')}</div></div>`;
 }
 function settings() {
   const g = G(), own = g.teams.filter(t => mineIs(t.id)), oth = g.teams.filter(t => !mineIs(t.id));
@@ -381,7 +408,7 @@ function events(list, by) {
     if (e.k === 'swap' && who) toast(`${t.name} skickar runt. Kolla era brickor!`);
     if (e.k === 'candle') toast(`${t.name} tänder ljuset och får en ny fråga.`);
     if (e.k === 'undo' && by !== ident.id) toast(`${S.devices[by]?.names[0] || 'Någon'} ångrade senaste draget.`);
-    if (e.k === 'sit' && S?.devices[by]) toast(`${S.devices[by].names.join(' & ')} sätter sig vid bordet.`);
+    if (e.k === 'sit' && S?.devices[by]) toast(`${S.devices[by].names.join(' & ')} sätter sig vid bordet.`.replace(/^ sätter/, 'Bordskameran sätter'));
     if (e.k === 'right') navigator.vibrate?.([40, 60, 40]); if (e.k === 'fork') navigator.vibrate?.(60);
     if (e.k === 'toast') setTimeout(() => skal(`${t.name} bjuder på skål och får en extra gaffel`), 900);
     if (e.k === 'win') setTimeout(() => { confetti(); }, 900);
@@ -417,7 +444,7 @@ document.addEventListener('click', e => {
   if (ui.justDragged) return;
   const d = e.target.closest('[data-do]'); if (d) { unlock(); return act(JSON.parse(d.dataset.do)); }
   const u = e.target.closest('[data-ui]'); if (u) { ui.swap = null; return render(); }
-  const set = e.target.closest('[data-set]'); if (set) { const v = set.dataset.v; return act({ t: 'settings', set: { [set.dataset.set]: set.dataset.set === 'timer' ? +v : v } }); }
+  const set = e.target.closest('[data-set]'); if (set) { const v = set.dataset.v; if (v === 'lada') return act({ t: 'settings', set: { deck: v, ...store.get('house'), ...(store.get('cats') ? { ownCats: store.get('cats') } : {}) } }); return act({ t: 'settings', set: { [set.dataset.set]: set.dataset.set === 'timer' ? +v : v } }); }
   const pk = e.target.closest('[data-pawn]'); if (pk) { const t = team(pk.dataset.pawn), k = Object.keys(TEAM); return act({ t: 'pawn', team: t.id, pawn: k[(k.indexOf(t.pawn) + 1) % 4] }); }
   if (!G()) return;
   const tool = e.target.closest('[data-tool]'); if (tool) return useTool(tool.dataset.tool, tool.dataset.team);
@@ -435,14 +462,14 @@ document.addEventListener('click', e => {
   if (tile) { ui.sel = ui.sel === tile.dataset.tile ? null : tile.dataset.tile; ui.selTeam = own.dataset.team; render(); }
 });
 document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.plate[role=button]')) { e.preventDefault(); e.target.click(); } });
-document.addEventListener('change', e => { if (e.target.id === 'cats') act({ t: 'settings', set: { ownCats: e.target.value } }); if (e.target.id === 'own') act({ t: 'settings', set: { own: e.target.value } }); });
+document.addEventListener('change', e => { if (e.target.dataset.rule) { const h = { ...store.get('house'), [e.target.dataset.rule]: +e.target.value }; store.set('house', h); return act({ t: 'settings', set: h }); } if (e.target.id === 'cats') store.set('cats', e.target.value); if (e.target.id === 'cats') act({ t: 'settings', set: { ownCats: e.target.value } }); if (e.target.id === 'own') act({ t: 'settings', set: { own: e.target.value } }); });
 function useTool(k, id) {
   if (k === 'fork') act({ t: 'fork', team: id });
   if (k === 'candle') act({ t: 'candle' });
   if (k === 'spoon') { ui.swap = ui.swap ? null : { team: id, tiles: [] }; render(); }
 }
 
-let lastEph = 0; const live = o => { const n = performance.now(); if (n - lastEph > 55) { lastEph = n; eph(o); } };
+let lastEph = 0; const liveEph = o => { const n = performance.now(); if (n - lastEph > 55) { lastEph = n; eph(o); } };
 document.addEventListener('pointerdown', e => {
   if (e.button || !G() || ui.drag) return;
   const pw = e.target.closest('.pawn.grab'), tl = e.target.closest('.setting.own .tile'), fk = e.target.closest('.tool.fork.can');
@@ -460,11 +487,11 @@ document.addEventListener('pointermove', e => {
   if (d.kind === 'pawn') {
     const r = $('#boardwrap').getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top + geo.cell * .25; let best = 0, bd = 1e9;
     for (let i = 0; i < geo.pts.length - 1; i++) { const a = geo.pts[i], b = geo.pts[i + 1], vx = b.x - a.x, vy = b.y - a.y, f = Math.max(0, Math.min(.999, ((x - a.x) * vx + (y - a.y) * vy) / (vx * vx + vy * vy))), q = Math.hypot(a.x + vx * f - x, a.y + vy * f - y); if (q < bd) { bd = q; best = i + f; } }
-    d.s = best; d.el.style.transform = `translate(${x - geo.cell * .37}px,${y - geo.cell * .95}px)`; d.el.style.zIndex = 9999; live({ k: 'pawn', team: d.team, s: +best.toFixed(2) });
+    d.s = best; d.el.style.transform = `translate(${x - geo.cell * .37}px,${y - geo.cell * .95}px)`; d.el.style.zIndex = 9999; liveEph({ k: 'pawn', team: d.team, s: +best.toFixed(2) });
   } else {
     d.ghost.style.transform = `translate(${e.clientX - d.w / 2}px,${e.clientY - d.h * .6}px) scale(1.12) rotate(${d.kind === 'fork' ? -14 : 3}deg)`;
     $$('.over').forEach(x => x.classList.remove('over')); d.to = target(d, e)?.el; d.to?.classList.add('over');
-    if (d.kind === 'fork') { const c = $('#cardwrap .card')?.getBoundingClientRect(); if (c) live({ k: 'fork', team: d.team, p: Math.max(.05, 1 - Math.max(0, e.clientY - c.bottom) / 260) }); }
+    if (d.kind === 'fork') { const c = $('#cardwrap .card')?.getBoundingClientRect(); if (c) liveEph({ k: 'fork', team: d.team, p: Math.max(.05, 1 - Math.max(0, e.clientY - c.bottom) / 260) }); }
   }
 }, { passive: false });
 function target(d, e) {
@@ -497,10 +524,10 @@ function rules() {
   <ol class="rules"><li><b>Duka.</b> Alla lag får fyra ämnesbrickor och lägger dem på tallrikar värda ett till fyra steg. Starkaste ämnet på fyran.</li>
   <li><b>Läs och svara.</b> Lagen svarar i tur och ordning, först på ettorna och sist på fyrorna. Motståndarna läser frågan högt. Rätt svar ger lika många steg som tallriken är värd.</li>
   <li><b>Vänd och döm.</b> Säg svaret högt, tryck på Vi har svarat och låt de andra döma. Blev det fel finns Ångra.</li><li><b>Flytta.</b> Dra pjäsen till rutan som lyser.</li></ol>
-  <h3>Det som ligger bredvid tallriken</h3><dl class="kit"><dt>${fork('#cf2f47')}</dt><dd><b>Mothugg, två per runda.</b> Stick in gaffeln under ett annat lags fråga om ni tror att ni vet bättre. Svarar de fel och ni rätt går ni 2 steg. Annars går ni 1 steg bakåt.</dd>
+  <h3>Det som ligger bredvid tallriken</h3><dl class="kit"><dt>${fork('#cf2f47')}</dt><dd><b>Mothugg, två per runda.</b> Stick in gaffeln under ett annat lags fråga om ni tror att ni vet bättre. Svarar de fel och ni rätt går ni framåt, annars bakåt. ${S ? `I kväll: ${steps(S.settings.early)} om gaffeln låg där innan kortet lästes, ${steps(S.settings.late)} om den kom efter, ${steps(S.settings.loss)} bakåt vid fel.` : 'Rätt ger 2 steg, fel kostar 1.'}</dd>
   <dt>${spoon('#1f7d5a')}</dt><dd><b>Skicka runt, en per runda.</b> Byt plats på två ospelade brickor från olika lag, innan kortet läses.</dd>
   <dt>${candle()}</dt><dd><b>Ljuset, ett per kväll.</b> Tänd det för att få en ny fråga i samma ämne.</dd></dl>
-  <p><b>Skålrutorna</b> är gula. Den som landar där får en extra gaffel, och alla höjer glaset.</p><p><b>Viska</b> stänger av ljudet från er plats medan ni överlägger. De andra ser att ni viskar.</p>`);
+  <p><b>Eget spel hemma?</b> Välj Vår egen låda i lobbyn. Där ställer ni in ämnen och poäng. Andra poäng, till exempel för skrivna svar, justerar ni under Rätta en pjäs i menyn.</p><p><b>Skålrutorna</b> är gula. Den som landar där får en extra gaffel, och alla höjer glaset.</p><p><b>Viska</b> stänger av ljudet från er plats medan ni överlägger. De andra ser att ni viskar.</p>`);
 }
 async function menu() {
   const g = G(), s = S.settings, me = S.devices[ident.id], here = Object.values(S.devices).filter(d => d.place === me.place), au = S.audio[me.place];
@@ -512,7 +539,7 @@ async function menu() {
   <h3>Ljudeffekter</h3><div class="seg"><button id="s1" aria-checked="${ui.sound}">På</button><button id="s0" aria-checked="${!ui.sound}">Av</button></div>
   <h3>Betänketid</h3>${seg('timer', [[0, 'Ingen'], [30, '30 s'], [60, '60 s'], [90, '90 s']])}
   <h3>Vem ser frågan?</h3>${seg('show', [['alla', 'Alla'], ['lasare', 'Bara den som läser']])}
-  ${list('videoinput', 'Kamera')}${list('audioinput', 'Mikrofon')}
+  <h3>Visa ert riktiga bräde</h3><p>Öppna bordets länk på en extra mobil, ange samma plats som ni och välj <b>Använd den här mobilen som bordskamera</b>.</p>${list('videoinput', 'Kamera')}${list('audioinput', 'Mikrofon')}
   ${g && g.phase !== 'over' ? `<h3>Rätta en pjäs</h3>${g.teams.map(t => `<div class="fix">${pawn(t.pawn)}<span>${esc(t.name)}</span><button data-do='{"t":"nudge","team":"${t.id}","d":-1}' aria-label="Ett steg bakåt">−</button><b>${t.pos}</b><button data-do='{"t":"nudge","team":"${t.id}","d":1}' aria-label="Ett steg framåt">+</button>${mineIs(t.id) ? '' : `<button class="link" data-do='{"t":"takeover","team":"${t.id}"}' data-close>Styr åt dem</button>`}</div>`).join('')}` : ''}
   <div class="mrow end">${g ? '<button class="btn ghost" id="endg">Avsluta partiet</button>' : ''}<button class="btn no" id="lv">Lämna bordet</button></div>`);
   $('#mr').onclick = rules; $('#ms').onclick = () => { d.close(); share(); };

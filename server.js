@@ -107,7 +107,7 @@ wss.on('connection', (ws, req) => {
         else room = rooms.get(String(m.code || '').toUpperCase());
         if (!room) return tx(ws, { t: 'fatal', msg: 'Det bordet finns inte. Kontrollera koden.' });
         if (room.secrets[dev] && room.secrets[dev] !== hash(sec)) return tx(ws, { t: 'fatal', msg: 'Platsen är upptagen' });
-        seat(room.room, dev, m.names, m.place);
+        seat(room.room, dev, m.names, m.place, m.role);
         r = room; id = dev; r.secrets[id] = hash(sec);
         const prev = r.socks.get(id); r.socks.set(id, ws); if (prev) { tx(prev, { t: 'fatal', msg: 'Bordet öppnades i ett annat fönster' }); prev.close(); }
         const cred = credentials(SECRET, r.room.code, id);

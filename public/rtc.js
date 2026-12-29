@@ -10,7 +10,7 @@ export class Mesh {
   sync(ids) {
     for (const [id, p] of this.peers) if (!ids.includes(id)) this.drop(id, p);
     for (const id of ids) if (!this.peers.has(id)) this.open(id);
-    const cap = ids.length < 2 ? 2_000_000 : ids.length < 3 ? 1_100_000 : 600_000;
+    const cap = this.board ? 2_500_000 : ids.length < 2 ? 2_000_000 : ids.length < 3 ? 1_100_000 : 600_000;
     if (cap !== this.cap) { this.cap = cap; for (const p of this.peers.values()) this.limit(p); }
   }
   drop(id, p = this.peers.get(id)) { if (!p) return; clearTimeout(p.timer); p.pc.onconnectionstatechange = null; p.pc.close(); this.peers.delete(id); this.onChange(id); }
@@ -30,7 +30,7 @@ export class Mesh {
     this.peers.set(id, p);
     for (const kind of ['audio', 'video']) {
       const t = this.stream?.getTracks().find(t => t.kind === kind);
-      if (t) pc.addTrack(t, this.stream); else if (p.caller) pc.addTransceiver(kind, { direction: 'recvonly' });
+      if (t && !this.deaf?.(id)) pc.addTrack(t, this.stream); else if (p.caller) pc.addTransceiver(kind, { direction: 'recvonly' });
     }
     pc.ontrack = e => { if (!p.stream.getTracks().includes(e.track)) p.stream.addTrack(e.track); this.onChange(id); };
     pc.onicecandidate = e => { if (e.candidate) this.send(id, { sid: this.sid, c: e.candidate }); };
@@ -70,6 +70,7 @@ export class Mesh {
   async swap(stream) {
     this.stream = stream;
     for (const [id, p] of this.peers) {
+      if (this.deaf?.(id)) continue;
       let ask = false;
       for (const t of stream.getTracks()) {
         const tr = p.pc.getTransceivers().find(x => x.receiver.track.kind === t.kind); if (!tr) continue;
