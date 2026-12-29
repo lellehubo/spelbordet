@@ -1,7 +1,7 @@
 # Spelkväll
 
 Hjälper er att spela **ert eget fysiska frågespel** över videolänk. Appen innehåller inga frågor och inget bräde: de ligger på ert bord.
-Den ger bild och ljud, visar brädet live och håller ordning på brickor, turer, utmaningar och poäng. Version 3.0.0, 2026-12-29.
+Den ger bild och ljud, visar brädet live och håller ordning på brickor, turer, utmaningar och poäng. Version 3.1.0, 2026-12-29.
 
 Arkiv i samma repo: grenen `honshjarnor` (Hönshjärnor, eget knasigt frågespel) och `main` (första Spelbordet).
 
@@ -18,6 +18,10 @@ Webbläsartestet kräver Playwright.
 ## Video och ljud
 Bild och ljud går krypterat direkt mellan platserna. En skärm per plats äger mikrofon och högtalare. Brädeskameran är ingen spelare och har aldrig ljud. Inget spelas in.
 
+## Läsa av brickorna med kameran
+`lib/vision.js` skickar en stillbild till Claude och föreslår kategorier för plats 1–4. Människor godkänner alltid. Bilden sparas inte.
+Slås på med `ANTHROPIC_API_KEY`. Stängs av med `VISION_OFF=1`. Tak: `VISION_DAY_CAP` (150), `VISION_ROOM_CAP` (40), högst två försök per bild. Modell: `VISION_MODEL` (claude-sonnet-5-6). Användning loggas som JSON.
+
 ## Drift
 Railway-projekt `langbordet`. Driftsätt med angiven commit från grenen `spelkvall`, annars byggs `main`.
-Miljövariabler: `PORT`, `TURN_PORT`, `TURN_SECRET`, `TURN_PUBLIC`, `DATA_DIR`. Typsnitt: Familjen Grotesk (OFL). Ikoner: Lucide (ISC).
+Miljövariabler: `PORT`, `TURN_PORT`, `TURN_SECRET`, `TURN_PUBLIC`, `DATA_DIR`. Typsnitt: Marcellus och Familjen Grotesk (OFL). Ikoner: Lucide (ISC).

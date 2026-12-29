@@ -5,7 +5,8 @@ import { createHash, randomBytes, randomInt } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { newRoom, seat, apply, view, fixAudio, RuleError } from './lib/engine.js';
+import { cats, newRoom, seat, apply, view, fixAudio, RuleError } from './lib/engine.js';
+import * as vision from './lib/vision.js';
 import { startTurn, credentials } from './lib/turn.js';
 
 const PORT = +process.env.PORT || 8080, TURN_PORT = +process.env.TURN_PORT || 3478;
@@ -62,11 +63,21 @@ const HEAD = {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   const json = (o, s = 200) => { res.writeHead(s, { ...HEAD, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(o)); };
-  if (url.pathname === '/halsa') return json({ ok: true, bord: rooms.size, turn: turn.active(), relayedMB: Math.round(turn.stats.relayedBytes / 1e6) });
+  if (url.pathname === '/halsa') return json({ ok: true, bord: rooms.size, turn: turn.active(), relayedMB: Math.round(turn.stats.relayedBytes / 1e6), avlasning: vision.enabled() });
   if (url.pathname.startsWith('/api/bord/')) {
     if (limited(req, 40)) return json({ error: 'Vänta en minut' }, 429);
     const r = rooms.get(url.pathname.slice(10).toUpperCase());
     return r ? json({ code: r.room.code, places: [...new Set(Object.values(r.room.devices).map(d => d.place))], playing: !!r.room.game }) : json({ error: 'Rummet finns inte' }, 404);
+  }
+  if (url.pathname === '/api/bild' && req.method === 'POST') {   // a still picture of the table, never stored
+    if (limited(req, 40)) return json({ error: 'Vänta en minut' }, 429);
+    const r = rooms.get(String(req.headers['x-rum'] || '')), dev = String(req.headers['x-enhet'] || '');
+    if (!r || !r.room.devices[dev] || r.secrets[dev] !== hash(req.headers['x-nyckel'] || '')) return json({ error: 'Ni är inte med i rummet' }, 403);
+    const parts = []; let size = 0; try { for await (const c of req) { size += c.length; if (size > 6e6) return json({ error: 'Bilden är för stor' }, 413); parts.push(c); } } catch { return; }
+    const jpeg = Buffer.concat(parts); if (jpeg[0] !== 0xff || jpeg[1] !== 0xd8) return json({ error: 'Bilden måste vara jpeg' }, 415);
+    const to = r.socks.get(String(req.headers['x-till'] || dev)) || r.socks.get(dev);
+    try { const boards = await vision.readTiles(jpeg, cats(r.room), r.room.code); tx(to, { t: 'read', boards }); return json({ ok: true }); }
+    catch (e) { tx(to, { t: 'read', error: e.message }); return json({ error: e.message }, 502); }
   }
   let p = path.normalize(decodeURIComponent(url.pathname)).replace(/^([/\\])+/, '') || 'index.html';
   const file = path.join(ROOT, p);
@@ -81,7 +92,7 @@ const server = http.createServer(async (req, res) => {
 /* ---------- realtime ---------- */
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 96 * 1024 });
 const tx = (ws, o) => { if (ws?.readyState === 1) ws.send(JSON.stringify(o)); };
-const push = r => { dirty = true; for (const [id, ws] of r.socks) tx(ws, { t: 'state', s: view(r.room, id) }); };
+const push = r => { dirty = true; for (const [id, ws] of r.socks) tx(ws, { t: 'state', s: { ...view(r.room, id), vision: vision.enabled() } }); };
 const cast = (r, o, except) => { for (const [id, ws] of r.socks) if (id !== except) tx(ws, o); };
 
 function removeDevice(r, id) {
@@ -120,6 +131,7 @@ wss.on('connection', (ws, req) => {
         const ev = apply(r.room, id, m.a || {}); push(r);
         if (ev.length) cast(r, { t: 'ev', by: id, ev });
       } else if (m.t === 'sig') tx(r.socks.get(String(m.to)), { t: 'sig', from: id, d: m.d });
+      else if (m.t === 'snap') { const c = Object.values(r.room.devices).find(d => d.role && d.online && d.id === m.cam); if (c) tx(r.socks.get(c.id), { t: 'snap', to: id }); }
       else if (m.t === 'eph') { if (JSON.stringify(m.e || 0).length < 300) cast(r, { t: 'eph', from: id, e: m.e }, id); }
       else if (m.t === 'leave') { const R = r; r = null; R.socks.delete(id); if (R.room.game) { R.room.devices[id].online = false; fixAudio(R.room); push(R); } else removeDevice(R, id); ws.close(); }
     } catch (e) {

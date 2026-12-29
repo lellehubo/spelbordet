@@ -69,6 +69,7 @@ function connect() {
     const m = JSON.parse(e.data);
     if (m.t === 'welcome') { code = m.code; mesh.ice = m.ice; retry = 0; document.body.classList.remove('offline'); store.set('seat' + slot, { code, ...seatInfo }); const u = new URL(location.href); u.searchParams.set('bord', code); history.replaceState(null, '', u); $('#hall').hidden = true; $('#room').hidden = false; bar(); }
     else if (m.t === 'state') { S = m.s; skew = S.now - Date.now(); render(); } else if (m.t === 'ev') events(m.ev, m.by); else if (m.t === 'sig') mesh.signal(m.from, m.d);
+    else if (m.t === 'snap') snap(m.to); else if (m.t === 'read') reading(m);
     else if (m.t === 'eph') { if (m.e?.k === 'wave') toast(`${who(m.from)} knackar i bordet.`), sound('pawn'); } else if (m.t === 'err') toast(m.msg); else if (m.t === 'fatal') leave(m.msg);
   };
   w.onclose = () => { if (quit || w !== ws) return; document.body.classList.add('offline'); setTimeout(connect, Math.min(8000, 500 * 2 ** retry++)); };
@@ -104,7 +105,7 @@ function stage() {
   const paint = (id, d, src, state) => {
     let f = $(`[data-dev="${id}"]`, box); if (!f) { f = document.createElement('figure'); f.className = 'face'; f.dataset.dev = id; f.innerHTML = '<video autoplay playsinline></video><i class="nocam"></i><span class="tag"></span><figcaption></figcaption>'; $('video', f).muted = true; box.append(f); }
     setVid($('video', f), src); const ts = S.teams.filter(t => t.members.some(k => d.names.some(n => k === d.place + '|' + n.toLowerCase()))), lead = ts.find(t => t.id === T?.team) || ts[0];
-    f.style.setProperty('--team', lead ? col(lead) : '#8fa6b5'); f.classList.toggle('turn', !!T && ts.some(t => t.id === T.team)); f.classList.toggle('dark', !src?.getVideoTracks().length || (id === 'me' && !ui.cam)); put($('.nocam', f), esc(d.names.map(n => n[0]).join(''))); put($('figcaption', f), `<b>${esc(d.names.join(' & '))}</b> ${esc(d.place)}`);
+    f.style.setProperty('--team', lead ? col(lead) : '#8fa6b5'); f.classList.toggle('turn', !!T && ts.some(t => t.id === T.team)); f.classList.toggle('dark', !src?.getVideoTracks().length || (id === 'me' && !ui.cam)); put($('.nocam', f), esc(d.names.map(n => n[0]).join(''))); put($('figcaption', f), `<b>${esc(d.names.join(' & '))}</b><span>${esc(d.place)}</span>`);
     const tag = !d.online ? 'Borta' : S.whisper[d.place] ? 'Överlägger' : T?.challenges.some(c => ts.some(t => t.id === c.team)) ? 'Utmanar' : state && state !== 'connected' ? 'Kopplar upp…' : ''; put($('.tag', f), tag); $('.tag', f).hidden = !tag; return f;
   };
   $$('.face', box).forEach(f => { if (f.dataset.dev !== 'me' && !far.some(d => d.id === f.dataset.dev)) f.remove(); });
@@ -127,60 +128,99 @@ function camself() {
 /* ================= Panel ================= */
 function render() {
   if (!S || !$('#bar').children.length || !me()) return; if (me().role) return camself();
-  const g = G(); if (g?.phase !== 'card') ui.swap = null; if (g?.phase !== 'place') ui.sel = null;
-  document.body.dataset.phase = g?.phase || 'lobby'; stage(); prompt(); g ? teams() : lobby();
+  const g = G(); if (g?.phase !== 'swap') ui.swap = null; if (g?.phase !== 'place') ui.sel = null;
+  document.body.dataset.phase = g?.phase || 'lobby'; stage(); prompt(); document.body.dataset.teams = S.teams.length; g ? teams() : lobby();
 }
 function prompt() {
-  const g = G(), s = S.settings, many = S.mine.length > 1; let txt = '', btn = '';
+  const g = G(), s = S.settings, many = S.mine.length > 1; let txt = '', btn = '', plate = '';
   if (!g) txt = S.teams.length < 2 ? 'Vänta in de andra, eller dela länken.' : 'Ställ upp brädet och pjäserna. Välj lagfärger och börja.';
   else {
-    const T = g.turn, t = T && team(T.team), tile = T && t.slots[T.slot], q = `<b>${esc(tile?.cat)}</b>`;
+    const T = g.turn, t = T && team(T.team), tile = T && t.slots[T.slot];
+    if (tile && ['card', 'question', 'counter', 'judge'].includes(g.phase)) plate = `<div class="plate" style="--team:${col(t)}"><em>${T.slot + 1}</em><h2>${esc(tile.cat)}</h2>${catIcon(tile.cat)}</div>`;
     if (g.phase === 'place') {
       const mine = S.mine.map(team), left = mine.filter(t => !t.ready), short = S.teams.filter(t => !t.ready && t.hand.length + t.slots.filter(Boolean).length < 4);
-      txt = s.tiles === 'pase' && short.length ? `Runda ${g.round}. Dra fyra kategoribrickor ur påsen till varje lag och tryck på dem här.` : left.length ? `Runda ${g.round}. Lägg brickorna: starkaste ämnet på fyran.` : `Väntar på ${S.teams.filter(t => !t.ready).map(nm).join(' och ')}.`;
-      btn = mine.map(t => t.ready ? B({ t: 'ready', team: t.id, on: false }, many ? `Ändra ${esc(t.name)}` : 'Ändra', 'ghost') : t.slots.every(Boolean) ? B({ t: 'ready', team: t.id, on: true }, many ? `${esc(t.name)} klar` : 'Klart') : '').join('');
+      txt = s.tiles === 'pase' && short.length ? `Runda ${g.round}. ${S.vision ? 'Dra fyra brickor till varje lag och lägg dem på plats. Läs av dem med kameran, eller välj för hand.' : 'Dra fyra kategoribrickor ur påsen till varje lag och tryck på dem här.'}` : left.length ? `Runda ${g.round}. Lägg brickorna: starkaste ämnet på fyran.` : `Väntar på ${S.teams.filter(t => !t.ready).map(nm).join(' och ')}.`;
+      btn = (S.vision && s.tiles === 'pase' && S.teams.some(t => !t.ready) ? `<button class="btn ${short.length ? '' : 'ghost'}" data-read>${icon('sparkles')}Läs av brickorna</button>` : '') + mine.map(t => t.ready ? B({ t: 'ready', team: t.id, on: false }, many ? `Ändra ${esc(t.name)}` : 'Ändra', 'ghost') : t.slots.every(Boolean) ? B({ t: 'ready', team: t.id, on: true }, many ? `${esc(t.name)} klar` : 'Klart') : '').join('');
+    } else if (g.phase === 'swap') {
+      const left = S.mine.map(team).filter(t => !t.swapped);
+      if (ui.swap) { txt = ui.swap.tiles.length ? 'Välj brickan ni vill ha hos ett annat lag.' : 'Välj vilken av era egna brickor ni lämnar ifrån er.'; btn = '<button class="btn ghost" data-ui="noswap">Avbryt bytet</button>'; }
+      else if (left.length) { txt = 'Alla har lagt upp. Vill ni byta en av era brickor mot en hos ett annat lag?'; btn = left.map(t => `<button class="btn" data-swap="${t.id}">${many ? `${esc(t.name)} byter` : 'Byt en bricka'}</button>` + B({ t: 'keep', team: t.id }, many ? `${esc(t.name)} behåller` : 'Behåll', 'ghost')).join(''); }
+      else txt = `${S.teams.filter(t => !t.swapped).map(nm).join(' och ')} funderar på att byta.`;
     } else if (g.phase === 'card') {
       if (ui.swap) { txt = ui.swap.tiles.length ? 'Välj brickan hos det andra laget.' : 'Välj den första brickan som ska byta plats.'; btn = '<button class="btn ghost" data-ui="noswap">Avbryt bytet</button>'; }
       else {
-        txt = `${nm(t)} får en fråga i ${q} för ${steps(T.slot + 1)}. Utmana eller byt nu, innan frågan läses.`; btn = B({ t: 'read' }, 'Läs frågan');
-        for (const id of S.mine) { const x = team(id), n = many ? `${esc(x.name)}: ` : ''; if (id !== T.team && (x.challenges || T.challenges.some(c => c.team === id))) btn += B({ t: 'challenge', team: id }, T.challenges.some(c => c.team === id) ? `${n}Ångra utmaning` : `${n}Utmana (+${s.early})`, 'ghost'); if (x.swap) btn += `<button class="btn ghost" data-swap="${id}">${n}Byt brickor</button>`; if (id === T.team && (x.write || T.write)) btn += B({ t: 'write' }, T.write ? `${n}Ångra skriv` : `${n}Alla skriver (±${s.bonus})`, 'ghost'); }
+        txt = `${nm(t)} står på tur. Den som vill utmana gör det innan frågan läses.`; btn = B({ t: 'read' }, 'Läs frågan');
+        for (const id of S.mine) { const x = team(id), n = many ? `${esc(x.name)}: ` : ''; if (id !== T.team && (x.challenges || T.challenges.some(c => c.team === id))) btn += B({ t: 'challenge', team: id }, T.challenges.some(c => c.team === id) ? `${n}Ångra utmaning` : `${n}Utmana (+${s.early})`, 'ghost'); if (id === T.team && (x.write || T.write)) btn += B({ t: 'write' }, T.write ? `${n}Ångra skriv` : `${n}Alla skriver (±${s.bonus})`, 'ghost'); }
       }
     } else if (g.phase === 'question') {
-      txt = `Läs frågan i ${q} ur lådan. ${nm(t)} ${T.write ? 'skriver var sitt svar.' : 'svarar.'}`; if (is(T.team)) btn = B({ t: 'answered' }, T.write ? 'Alla har skrivit' : 'Vi har svarat');
+      txt = `Läs frågan ur lådan. ${nm(t)} ${T.write ? 'skriver var sitt svar.' : 'svarar.'}`; if (is(T.team)) btn = B({ t: 'answered' }, T.write ? 'Alla har skrivit' : 'Vi har svarat');
       for (const id of S.mine) if (id !== T.team) { const x = team(id), on = T.challenges.find(c => c.team === id), n = many ? `${esc(x.name)}: ` : ''; if (x.challenges || on) btn += B({ t: 'challenge', team: id }, on ? `${n}Ångra utmaning` : `${n}Utmana (+${s.late})`, 'ghost'); }
     } else if (g.phase === 'counter') { txt = `${T.challenges.map(c => nm(team(c.team))).join(', sedan ')} säger sitt svar innan kortet vänds.`; btn = B({ t: 'flip' }, 'Vänd kortet'); }
     else if (g.phase === 'judge') {
       const c = T.verdict === null ? null : T.challenges.find(c => c.verdict === null), id = c ? c.team : T.team, may = alone() || S.mine.some(m => m !== id);
       txt = c ? `Hade utmanaren ${nm(team(id))} rätt?` : T.write ? `Hur många i ${nm(t)} skrev rätt? Håll upp lapparna.` : `Läs svaret. Hade ${nm(t)} rätt?`;
-      if (!may) txt += ' De andra dömer.'; else btn = !c && T.write ? B({ t: 'judge', w: 'alla' }, 'Alla', 'yes') + B({ t: 'judge', w: 'nagon' }, 'Någon') + B({ t: 'judge', w: 'ingen' }, 'Ingen', 'no') : B({ t: 'judge', ok: true }, 'Rätt', 'yes') + B({ t: 'judge', ok: false }, 'Fel', 'no');
-    } else if (g.phase === 'move') { txt = `Flytta på brädet: ${T.moves.map(m => `${nm(team(m.team))} ${steps(m.steps)} ${m.steps < 0 ? 'bakåt' : 'framåt'}`).join(', ')}.`; btn = T.moves.map(m => B({ t: 'move', team: m.team }, T.moves.length > 1 ? `${esc(team(m.team).name)} flyttad` : 'Flyttat')).join(''); }
+      if (!may) txt += ' De andra dömer.'; else btn = !c && T.write ? B({ t: 'judge', w: 'alla' }, 'Alla') + B({ t: 'judge', w: 'nagon' }, 'Någon', 'ghost') + B({ t: 'judge', w: 'ingen' }, 'Ingen', 'ghost') : B({ t: 'judge', ok: true }, `${icon('check')}Rätt`) + B({ t: 'judge', ok: false }, `${icon('x')}Fel`, 'ghost');
+    } else if (g.phase === 'move') { txt = `Flytta på brädet: ${T.moves.map(m => `${nm(team(m.team))} ${steps(m.steps)} ${m.steps < 0 ? 'bakåt' : 'framåt'}${m.stretch ? ' (upploppet)' : ''}`).join(', ')}.`; btn = T.moves.map(m => B({ t: 'move', team: m.team }, T.moves.length > 1 ? `${esc(team(m.team).name)} flyttad` : 'Flyttat')).join(''); }
     else if (g.phase === 'over') { txt = `${nm(team(g.winner))} vann!`; btn = B({ t: 'start' }, 'Spela igen') + B({ t: 'end' }, 'Ändra lag eller regler', 'ghost'); }
   }
-  put($('#prompt'), `<p>${txt}</p><div class="acts">${btn}${g && S.canUndo ? `<button class="undo" data-do='{"t":"undo"}'>${icon('undo-2')}Ångra</button>` : ''}</div>${s.timer && g?.phase === 'question' ? '<div class="timer"><i></i></div>' : ''}`);
+  put($('#prompt'), `${plate}<p>${txt}</p><div class="acts">${btn}${g && S.canUndo ? `<button class="undo" data-do='{"t":"undo"}'>${icon('undo-2')}Ångra</button>` : ''}</div>${s.timer && g?.phase === 'question' ? '<div class="timer"><i></i></div>' : ''}`);
 }
 function lobby() {
   const s = S.settings, seg = (k, o) => `<div class="seg">${o.map(([v, t]) => `<button data-set="${k}" data-v="${v}" aria-checked="${String(s[k]) === String(v)}">${t}</button>`).join('')}</div>`, num = (k, t) => `<label class="num">${t}<input type="number" inputmode="numeric" data-num="${k}" value="${s[k]}" min="0" max="99"></label>`;
   put($('#content'), `<div class="teams">${S.teams.map(t => `<button class="pickteam" data-color="${t.id}" style="--team:${col(t)}"><i></i><b>${esc(t.name)}</b><span>${COLOR_NAME[t.color]}. Tryck för att byta färg.</span>${S.wins[t.name] ? `<span>Vunna: ${S.wins[t.name]}</span>` : ''}</button>`).join('')}</div>
     <div class="opts"><div><h3>Lag</h3>${seg('form', [['plats', 'En plats, ett lag'], ['person', 'Var och en för sig'], ['blandat', 'Blandat']])}</div><div><h3>Kategoribrickor</h3>${seg('tiles', [['pase', 'Vi drar ur påsen'], ['app', 'Appen drar']])}</div></div>
     ${B({ t: 'start' }, 'Börja spela', 'big')}
-    <details ${ui.more ? 'open' : ''}><summary>Regler, poäng och kategorier</summary><div class="nums">${num('goal', 'Steg till mål')}${num('challenges', 'Utmaningar per lag')}${num('early', 'Utmaning före frågan, rätt')}${num('late', 'Utmaning efter frågan, rätt')}${num('loss', 'Utmaning, fel (minus)')}${num('bonus', 'Skriv: alla rätt (plus), annars minus')}</div><h3>Utmaningar och byten</h3>${seg('refill', [[1, 'Nya varje runda'], [0, 'Räcker hela partiet']])}<h3>Kategorier (${S.cats.length})</h3><textarea id="cats" rows="4">${esc(s.cats)}</textarea></details>`);
+    <details ${ui.more ? 'open' : ''}><summary>Regler, poäng och kategorier</summary><div class="nums">${num('goal', 'Steg till mål')}${num('challenges', 'Utmaningar per lag')}${num('early', 'Utmaning före frågan, rätt')}${num('late', 'Utmaning efter frågan, rätt')}${num('loss', 'Utmaning, fel (minus)')}${num('bonus', 'Skriv: alla rätt (plus), annars minus')}${num('stretch', 'Rutor på upploppet')}</div><h3>Utmaningar och byten</h3>${seg('refill', [[1, 'Nya varje runda'], [0, 'Räcker hela partiet']])}<h3>Kategorier (${S.cats.length})</h3><textarea id="cats" rows="4">${esc(s.cats)}</textarea></details>`);
   $('#content details').ontoggle = e => { ui.more = e.target.open; }; const b = $('#content .big'); b.disabled = S.teams.length < 2;
 }
 function teams() {
   const g = G(), T = g.turn, s = S.settings, list = [...S.teams].sort((a, b) => is(b.id) - is(a.id)), now = ['card', 'question', 'counter', 'judge'].includes(g.phase);
-  const tile = (t, b, i) => { const sel = ui.sel === b.id, pick = ui.swap && !t.done[i] && i >= 0 && ui.swap.tiles[0]?.team !== t.id; return `<button class="tile ${sel ? 'sel' : ''} ${pick ? 'pick' : ''} ${ui.swap?.tiles.some(x => x.id === b.id) ? 'sel' : ''}" data-tile="${b.id}" ${pick || (g.phase === 'place' && is(t.id) && !t.ready) || ui.swap?.tiles.some(x => x.id === b.id) ? '' : 'disabled'}>${catIcon(b.cat)}<span>${esc(b.cat)}</span></button>`; };
+  const tile = (t, b, i) => { const sel = ui.sel === b.id, pick = ui.swap && i >= 0 && (ui.swap.tiles.length ? t.id !== ui.swap.team : t.id === ui.swap.team); return `<button class="tile ${sel ? 'sel' : ''} ${pick ? 'pick' : ''} ${ui.swap?.tiles.some(x => x.id === b.id) ? 'sel' : ''}" data-tile="${b.id}" ${pick || (g.phase === 'place' && is(t.id) && !t.ready) || ui.swap?.tiles.some(x => x.id === b.id) ? '' : 'disabled'}>${catIcon(b.cat)}<span>${esc(b.cat)}</span></button>`; };
   put($('#content'), `<div class="teams">${list.map(t => {
     const have = [...t.hand, ...t.slots.filter(Boolean)], own = is(t.id), drawing = g.phase === 'place' && s.tiles === 'pase' && !t.ready && have.length < 4;
-    return `<article class="team ${own ? 'own' : ''} ${now && T.team === t.id ? 'turn' : ''}" data-team="${t.id}" style="--team:${col(t)}"><header><i></i><b>${esc(t.name)}</b><span class="pos">${t.pos} av ${g.goal}</span></header><div class="track"><i style="width:${t.pos / g.goal * 100}%"></i></div>
+    return `<article class="team ${own ? 'own' : ''} ${now && T.team === t.id ? 'turn' : ''}" data-team="${t.id}" style="--team:${col(t)}"><header><i></i><b>${esc(t.name)}</b><span class="pos">${t.pos} av ${g.goal}</span></header><div class="track" style="--last:${s.stretch / g.goal * 100}%"><i style="width:${t.pos / g.goal * 100}%"></i></div>
       <ol>${[3, 2, 1, 0].map(i => { const b = t.slots[i]; return `<li class="${now && T.team === t.id && T.slot === i ? 'now' : ''} ${t.done[i] || ''}" data-slot="${i}"><em>${i + 1}</em>${b ? tile(t, b, i) : own && ui.sel && !t.ready ? '<button class="here">Lägg här</button>' : '<span class="none">Tom</span>'}${t.done[i] ? icon(t.done[i] === 'ratt' ? 'check' : 'x') : ''}</li>`; }).join('')}</ol>
       ${t.hand.length ? `<div class="hand">${t.hand.map(b => tile(t, b, -1)).join('')}</div>` : ''}${drawing ? `<button class="btn ghost small" data-bag="${t.id}">Välj dragna brickor (${have.length} av 4)</button>` : ''}
-      <footer>${g.phase === 'place' ? (t.ready ? 'Klar' : 'Lägger brickor') : `Utmana ${t.challenges}, byt ${t.swap}${t.size > 1 ? `, skriv ${t.write}` : ''}`}</footer></article>`; }).join('')}</div>`);
+      <footer>${g.phase === 'place' ? (t.ready ? 'Klar' : 'Lägger brickor') : g.phase === 'swap' ? (t.swapped ? 'Klar' : 'Får byta en bricka') : `Utmana ${t.challenges}${t.size > 1 ? `, skriv ${t.write}` : ''}`}</footer></article>`; }).join('')}</div>`);
 }
 function bag(id) {
   const t = team(id); if (!t || G()?.phase !== 'place') return $('#dlg').close(); const have = [...t.hand, ...t.slots.filter(Boolean)].map(b => b.cat), other = S.teams.filter(x => x !== t).flatMap(x => [...x.hand, ...x.slots.filter(Boolean)].map(b => b.cat));
   if (have.length >= 4) { $('#dlg').close(); return; }
   open(`<h2>Brickor till ${esc(t.name)}</h2><p>Tryck på de fyra som drogs ur påsen. ${have.length} av 4 valda.</p><div class="bag">${S.cats.map(c => `<button data-cat="${esc(c)}" aria-pressed="${have.includes(c)}" class="${other.includes(c) ? 'gone' : ''}">${catIcon(c)}${esc(c)}</button>`).join('')}</div>`, id);
   $$('[data-cat]').forEach(b => b.onclick = () => act({ t: 'draw', team: id, cat: b.dataset.cat }));
+}
+
+/* ================= Reading the tiles with a camera ================= */
+const anyCam = () => Object.values(S.devices).find(d => d.role && d.online);
+const jpegFrom = (src, w, h) => new Promise(res => { const k = Math.min(1, 2400 / Math.max(w, h)), c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k); c.getContext('2d').drawImage(src, 0, 0, c.width, c.height); c.toBlob(res, 'image/jpeg', .92); });
+const upload = (blob, to) => fetch('/api/bild', { method: 'POST', headers: { 'content-type': 'image/jpeg', 'x-rum': code, 'x-enhet': ident.id, 'x-nyckel': ident.secret, ...(to ? { 'x-till': to } : {}) }, body: blob });
+/** Runs on the board camera: a full photo where the browser allows it, otherwise the current video frame. */
+async function snap(to) {
+  try {
+    const track = stream.getVideoTracks()[0]; let blob = null;
+    if (window.ImageCapture) try { const p = await Promise.race([new ImageCapture(track).takePhoto(), new Promise((_, no) => setTimeout(no, 5000))]), b = await createImageBitmap(p); blob = await jpegFrom(b, b.width, b.height); } catch {}
+    if (!blob) { const v = $('#camself video'); blob = await jpegFrom(v, v.videoWidth, v.videoHeight); }
+    await upload(blob, to);
+  } catch (e) { console.warn('snap', e?.message); }
+}
+function readTiles() {
+  const cam = anyCam(); let shot = false;
+  open(`<h2>Läs av brickorna</h2><p>${cam ? `Brädeskameran i ${esc(cam.place)} tar en bild. Se till att alla lagens brickor syns.` : 'Ta en bild rakt ovanifrån där alla lagens brickor syns.'} Undvik blänk från lampan.</p><div class="row wrap">${cam ? `<button class="btn" id="rcam">${icon('video')}Ta bild med brädeskameran</button>` : ''}<label class="btn ${cam ? 'ghost' : ''}" id="rfile">Ta bild med den här enheten<input type="file" accept="image/*" capture="environment" hidden></label></div><p class="hint">Bilden skickas till Claude för att läsas och sparas inte. Ni godkänner svaret innan det gäller.</p>`);
+  const busy = () => { shot = true; open('<h2>Läser brickorna…</h2><p>Det tar några sekunder.</p><div class="busy"></div>'); clearTimeout(ui.slow); ui.slow = setTimeout(() => reading({ error: 'Inget svar från kameran. Försök igen eller välj för hand.' }), 95000); };
+  if (cam) $('#rcam').onclick = () => { busy(); tx({ t: 'snap', cam: cam.id }); };
+  $('#rfile input').onchange = async e => { const f = e.target.files[0]; if (!f || shot) return; busy(); try { const b = await createImageBitmap(f, { imageOrientation: 'from-image' }); await upload(await jpegFrom(b, b.width, b.height)); } catch { reading({ error: 'Bilden gick inte att öppna.' }); } };
+}
+function reading(m) {
+  clearTimeout(ui.slow); if (G()?.phase !== 'place') return;
+  if (m.error || !m.boards?.length) { open(`<h2>Det gick inte</h2><p>${esc(m.error || 'Jag hittade inga spelarbrickor i bilden. Fota rakt ovanifrån, närmare och utan blänk.')}</p><button class="btn" data-read>Försök igen</button>`); return; }
+  const free = S.teams.filter(t => !t.ready), used = new Set();
+  ui.read = m.boards.map(b => { const t = free.find(t => t.color === b.color && !used.has(t.id)); if (t) used.add(t.id); return { ...b, team: t?.id || null }; });
+  for (const r of ui.read) if (!r.team) { const t = free.find(t => !used.has(t.id)); if (t) { used.add(t.id); r.team = t.id; r.guess = true; } } ui.read = ui.read.filter(r => r.team); review();
+}
+function review() {
+  open(`<h2>Stämmer det här?</h2><p>Kontrollera mot brickorna på bordet. Ändra det som är fel.</p>${ui.read.map((r, k) => `<section class="read"><header><select data-rt="${k}" aria-label="Lag">${S.teams.filter(t => !t.ready).map(t => `<option value="${t.id}" ${t.id === r.team ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select>${r.guess ? '<span>Lagfärgen syntes inte, kontrollera laget.</span>' : ''}</header>
+    ${[3, 2, 1, 0].map(i => `<label class="${r.cats[i] ? '' : 'miss'}"><em>${i + 1}</em>${r.cats[i] ? catIcon(r.cats[i]) : icon('x')}<select data-rc="${k}.${i}"><option value="">${r.unclear?.[i] ? 'Gick inte att läsa' : 'Tom'}</option>${S.cats.map(c => `<option ${c === r.cats[i] ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>`).join('')}
+    <button class="btn" data-lay="${k}" ${new Set(r.cats.filter(Boolean)).size < r.cats.filter(Boolean).length ? 'disabled' : ''}>Det stämmer</button></section>`).join('')}`);
 }
 
 /* ================= Events and input ================= */
@@ -195,6 +235,7 @@ document.addEventListener('click', e => {
   if ((x = q('[data-do]'))) { unlock(); return act(JSON.parse(x.dataset.do)); }
   if ((x = q('[data-set]'))) return act({ t: 'settings', set: { [x.dataset.set]: ['timer', 'refill'].includes(x.dataset.set) ? +x.dataset.v : x.dataset.v } });
   if ((x = q('[data-color]'))) { const t = team(x.dataset.color), k = Object.keys(TEAM); return act({ t: 'color', team: t.id, color: k[(k.indexOf(t.color) + 1) % 4] }); }
+  if (q('[data-read]')) return readTiles(); if ((x = q('[data-lay]'))) { const k = +x.dataset.lay, c = ui.read[k]; act({ t: 'lay', team: c.team, cats: c.cats }); ui.read.splice(k, 1); return ui.read.length ? review() : $('#dlg').close(); }
   if ((x = q('[data-bag]'))) return bag(x.dataset.bag); if (q('[data-ui]')) { ui.swap = null; return render(); } if ((x = q('[data-swap]'))) { ui.swap = { team: x.dataset.swap, tiles: [] }; return render(); }
   const g = G(), card = q('.team'); if (!g || !card) return; const tile = q('.tile'), li = q('li'), id = card.dataset.team;
   if (ui.swap) { if (!tile) return; if (ui.swap.tiles.some(t => t.id === tile.dataset.tile)) ui.swap.tiles = []; else ui.swap.tiles.push({ id: tile.dataset.tile, team: id }); if (ui.swap.tiles.length === 2) { act({ t: 'swap', team: ui.swap.team, tiles: ui.swap.tiles.map(t => t.id) }); ui.swap = null; } return render(); }
@@ -202,14 +243,14 @@ document.addEventListener('click', e => {
   if (ui.sel && li && ui.selTeam === id && tile?.dataset.tile !== ui.sel) { act({ t: 'place', team: id, tile: ui.sel, slot: +li.dataset.slot }); ui.sel = null; return render(); }
   if (tile) { ui.sel = ui.sel === tile.dataset.tile ? null : tile.dataset.tile; ui.selTeam = id; render(); }
 });
-document.addEventListener('change', e => { if (e.target.dataset.num) act({ t: 'settings', set: { [e.target.dataset.num]: +e.target.value } }); if (e.target.id === 'cats') act({ t: 'settings', set: { cats: e.target.value } }); });
+document.addEventListener('change', e => { if (e.target.dataset.rt) { ui.read[+e.target.dataset.rt].team = e.target.value; return review(); } if (e.target.dataset.rc) { const [k, i] = e.target.dataset.rc.split('.'); ui.read[k].cats[i] = e.target.value || null; return review(); } if (e.target.dataset.num) act({ t: 'settings', set: { [e.target.dataset.num]: +e.target.value } }); if (e.target.id === 'cats') act({ t: 'settings', set: { cats: e.target.value } }); });
 setInterval(() => { const g = G(), el = $('.timer i'); if (!el || g?.phase !== 'question') return; const left = 1 - (Date.now() + skew - g.turn.started) / (S.settings.timer * 1000); el.style.transform = `scaleX(${Math.max(0, left)})`; if (left <= 0 && ui.gong !== g.turn.started) { ui.gong = g.turn.started; sound('gong'); toast('Tiden är ute.'); } }, 200);
 
 /* ================= Dialogs ================= */
 function open(html, bagId = null) { const d = $('#dlg'); d.bag = bagId; d.innerHTML = `<button class="shut" aria-label="Stäng">${icon('x')}</button>${html}`; $('.shut', d).onclick = () => d.close(); if (!d.open) d.showModal(); return d; }
 $('#dlg').addEventListener('click', e => { if (e.target.id === 'dlg') e.target.close(); });
 function help() {
-  open(`<h2>Så fungerar det</h2><p>Ni spelar med ert eget brädspel. Appen ger er bild och ljud, visar brädet för dem som inte sitter vid det och håller ordning på turer och poäng.</p><ol><li><b>Öppna rummet</b> och bjud in den andra platsen med länken.</li><li><b>Rikta en extra mobil mot brädet.</b> Öppna samma länk där, skriv samma plats och välj Använd som brädeskamera.</li><li><b>Dra brickor</b> ur påsen till alla lag och tryck på dem i appen. Varje lag lägger sina egna.</li><li><b>Läs frågorna</b> ur lådan. Har bara en plats lådan läser den alla frågor, även sina egna, och vänder inte kortet förrän alla har svarat.</li><li><b>Flytta pjäserna</b> på brädet när appen säger till. De som har brädet flyttar åt de andra.</li></ol><p>Ni kan också strunta i partiet och bara använda bilden. Poängen går att ändra innan ni börjar, och Ångra finns alltid.</p>`);
+  open(`<h2>Så fungerar det</h2><p>Ni spelar med ert eget brädspel. Appen ger er bild och ljud, visar brädet för dem som inte sitter vid det och håller ordning på turer och poäng.</p><ol><li><b>Öppna rummet</b> och bjud in den andra platsen med länken.</li><li><b>Rikta en extra mobil mot brädet.</b> Öppna samma länk där, skriv samma plats och välj Använd som brädeskamera.</li><li><b>Dra brickor</b> ur påsen till alla lag. Läs av dem med kameran eller tryck på dem i appen. När alla lagt upp får varje lag byta en bricka med ett annat.</li><li><b>Läs frågorna</b> ur lådan. Har bara en plats lådan läser den alla frågor, även sina egna, och vänder inte kortet förrän alla har svarat.</li><li><b>Flytta pjäserna</b> på brädet när appen säger till. De som har brädet flyttar åt de andra.</li></ol><p>Ni kan också strunta i partiet och bara använda bilden. Poängen går att ändra innan ni börjar, och Ångra finns alltid.</p>`);
 }
 async function menu() {
   const g = G(), m = me(), au = S.audio[m.place], here = Object.values(S.devices).filter(d => d.place === m.place && !d.role); let devs = []; try { devs = await navigator.mediaDevices.enumerateDevices(); } catch {}
