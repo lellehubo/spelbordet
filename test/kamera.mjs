@@ -16,6 +16,6 @@ console.log('ser brädet', await A.evaluate(() => { const v = document.querySele
 await A.screenshot({ path: 'shots/k-platta.png' }); await P.screenshot({ path: 'shots/k-mobil.png' }); await K.screenshot({ path: 'shots/k-kamera.png' });
 await A.click('#live button'); await A.waitForTimeout(500); await A.screenshot({ path: 'shots/k-stor.png' }); await A.click('#live button'); await K.click('#crot'); await A.waitForSelector('#live[data-rot="1"]');
 for (const p of [L, A]) { for (let i = 0; i < 4; i++) { await p.locator('.own .hand .tile').first().click(); await p.locator(`.own .plate[data-slot="${i}"]`).click(); await p.waitForFunction(i => window.__lb.S.teams.find(t => t.id === window.__lb.S.mine[0]).plates[i], i); } await p.locator('#prompt .btn').click(); }
-await L.click('#prompt .btn'); await A.waitForFunction(() => window.__lb.S.game.phase === 'question'); await A.waitForTimeout(700); await A.screenshot({ path: 'shots/k-fraga-live.png' });
+await L.waitForFunction(() => window.__lb.S.game.phase === 'card'); await L.click('#prompt .btn'); await A.waitForFunction(() => window.__lb.S.game.phase === 'question'); await A.waitForTimeout(700); await A.screenshot({ path: 'shots/k-fraga-live.png' });
 await A.click('#livebtn'); await A.waitForSelector('#cardwrap .card'); await A.waitForTimeout(800); await A.screenshot({ path: 'shots/k-fraga.png' });
 await K.click('#cout'); await A.waitForSelector('#livebtn', { state: 'hidden' }); console.log('kameran bort, fel', errs); await b.close(); process.exit(errs.length ? 1 : 0);
