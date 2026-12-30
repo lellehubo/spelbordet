@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { newRoom, seat, apply, view, deriveTeams, controls, cats, RuleError } from '../lib/engine.js';
+import { newRoom, seat, apply, view, deriveTeams, controls, cats, fixAudio, RuleError } from '../lib/engine.js';
 const table = (set = {}) => { const r = newRoom('T'); seat(r, 'a', ['Lelle', 'Kerstin'], 'Stockholm'); seat(r, 'b', ['Anna', 'Peder'], 'Skellefteå'); apply(r, 'a', { t: 'settings', set: { tiles: 'app', form: 'plats', ...set } }); return r; };
 const dev = (r, id) => ['a', 'b'].find(d => controls(r, d).includes(id)), foe = (r, id) => r.game.teams.find(t => t.id !== id).id, T = (r, id) => r.game.teams.find(t => t.id === id);
 const lay = (r, stop) => { for (const t of r.game.teams) { if (t.ready) continue; const d = dev(r, t.id); [...t.hand].forEach((b, i) => apply(r, d, { t: 'place', team: t.id, tile: b.id, slot: i })); apply(r, d, { t: 'ready', team: t.id, on: true }); } if (stop !== true) for (const t of r.game.teams) if (r.game.phase === 'swap' && !t.swapped) apply(r, dev(r, t.id), { t: 'keep', team: t.id }); };
@@ -41,4 +41,9 @@ test('300 random evenings end legally', () => {
       else if (g.phase === 'judge') { const who = t.verdict === null ? t.team : t.challenges.find(c => c.verdict === null).team, d = ['a', 'b'].find(d => controls(r, d).some(x => x !== who)); apply(r, d, t.verdict === null && t.write ? { t: 'judge', w: ['alla', 'nagon', 'ingen'][n % 3] } : { t: 'judge', ok: p(.6) }); }
       else apply(r, 'a', { t: 'move', team: t.moves[0].team });
       for (const x of r.game.teams) assert.ok(x.pos >= 0 && x.pos <= 20 && x.challenges >= 0 && x.write >= 0); if (p(.03) && r.undo.length) apply(r, 'a', { t: 'undo' }); view(r, 'a'); } }
+});
+
+test('a phone as hand control: same person, never sound, may play', () => {
+  const r = table({ form: 'person' }); seat(r, 'h', ['Kerstin'], 'Stockholm', 'hand'); assert.equal(deriveTeams(r).length, 4); assert.equal(controls(r, 'h').length, 1); assert.throws(() => apply(r, 'h', { t: 'audio' }), RuleError);
+  r.devices.a.online = false; fixAudio(r); assert.equal(r.audio.Stockholm, undefined); r.devices.a.online = true; fixAudio(r); assert.equal(r.audio.Stockholm, 'a');
 });

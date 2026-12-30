@@ -7,7 +7,7 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 
 /** Lamp positions clockwise round a square, from the lower left corner. Side: 0 left, 1 top, 2 right, 3 bottom. */
 function layout(w, h, n, big) {
-  const beside = !big && w > h * 1.6, box = Math.min(w, h), pad = big ? Math.max(38, box * .09) : Math.max(17, box * .085), a = box - pad * 2, x0 = beside ? pad : (w - a) / 2, y0 = (h - a) / 2;
+  const beside = !big && w > h * 1.6, box = Math.min(w, h), pad = big ? Math.max(46, box * .09) : beside ? (box > 175 ? 30 : 17) : Math.max(32, box * .1), a = box - pad * 2, x0 = beside ? pad : (w - a) / 2, y0 = (h - a) / 2;
   const pts = Array.from({ length: n }, (_, i) => { const t = i * 4 / n, side = Math.min(3, Math.floor(t)), f = (t - side) * a; return side === 0 ? { x: x0, y: y0 + a - f, side } : side === 1 ? { x: x0 + f, y: y0, side } : side === 2 ? { x: x0 + a, y: y0 + f, side } : { x: x0 + a - f, y: y0 + a, side }; });
   const gap = a * 4 / n; return { pts, x0, y0, a, beside, box, gap, size: Math.round(Math.max(17, Math.min(46, gap * .62))), bulb: Math.max(3.5, Math.min(17, gap * .2)) };
 }
@@ -16,14 +16,14 @@ export function drawTrack(el, d) {
   const w = el.clientWidth, h = el.clientHeight; if (w < 60 || h < 40) return;
   if (!el.api) { el.innerHTML = `<div class="art"></div><div class="men"></div><div class="legend"></div><button class="zoom"></button>`; el.api = { at: {}, run: {} }; }
   const A = el.api, n = d.goal, L = layout(w, h, n, d.big); A.L = L; A.d = d;
-  const lead = Math.max(...d.teams.map(t => A.at[t.id] ?? t.pos)), c = L.x0 + L.a / 2, cy = L.y0 + L.a / 2, wide = L.gap > 34;
+  const lead = Math.max(...d.teams.map(t => A.at[t.id] ?? t.pos)), c = L.x0 + L.a / 2, cy = L.y0 + L.a / 2, wide = L.gap > 28;
   const html = `<svg aria-hidden="true"><rect class="cord" x="${L.x0}" y="${L.y0}" width="${L.a}" height="${L.a}" rx="${L.bulb}"/>${L.pts.map((p, i) => {
     const last = d.stretch && i >= d.goal - d.stretch, on = i ? i <= lead : lead >= d.goal, r = i ? L.bulb : L.bulb * 1.45, k = L.bulb + (d.big ? 20 : 13), tx = p.x + (p.side === 0 ? k : p.side === 2 ? -k : 0), ty = p.y + (p.side === 1 ? k : p.side === 3 ? -k : 0), corner = i % (n / 4) === 0;
-    return `${on ? `<circle class="halo" cx="${p.x}" cy="${p.y}" r="${r * 2.1}"/>` : ''}<circle class="bulb ${on ? 'lit' : ''} ${last ? 'last' : ''} ${i ? '' : 'goal'}" cx="${p.x}" cy="${p.y}" r="${r}"/>${wide && i && !corner ? `<text x="${tx}" y="${ty}" dy=".34em">${i}</text>` : ''}`; }).join('')}${L.box > 135 ? `<text class="sg" x="${L.x0 + L.bulb * 2 + (wide ? (d.big ? 24 : 16) : 5)}" y="${L.y0 + L.a - L.bulb * 2 - (wide ? (d.big ? 34 : 24) : 5)}">Start och mål</text>` : ''}</svg>`;
+    return `${on ? `<circle class="halo" cx="${p.x}" cy="${p.y}" r="${r * 2.1}"/>` : ''}<circle class="bulb ${on ? 'lit' : ''} ${last ? 'last' : ''} ${i ? '' : 'goal'}" cx="${p.x}" cy="${p.y}" r="${r}"/>${wide && i && !corner ? `<text x="${tx}" y="${ty}" dy=".34em">${i}</text>` : ''}`; }).join('')}${wide ? `<text class="sg" x="${L.x0 - L.bulb * 1.45}" y="${L.y0 + L.a + L.bulb * 1.45 + (d.big ? 24 : 17)}">Start och mål</text>` : ''}</svg>`;
   const art = el.querySelector('.art'); if (art.h !== html) { art.h = html; art.innerHTML = html; }
   const z = el.querySelector('.zoom'); if (z.big !== d.big) { z.big = d.big; z.innerHTML = d.big ? icon('x') : icon('expand'); z.setAttribute('aria-label', d.big ? 'Stäng helskärm' : 'Visa brädet i helskärm'); } z.onclick = e => { e.stopPropagation(); d.onToggle(); }; art.onclick = d.big ? null : d.onToggle; art.style.cssText = 'position:absolute;inset:0;cursor:' + (d.big ? 'default' : 'zoom-in');
   const leg = el.querySelector('.legend'), men = el.querySelector('.men'); leg.replaceChildren(...d.teams.map(t => { const s = document.createElement('span'), i = document.createElement('i'); s.style.setProperty('--team', t.color); const e = document.createElement('em'), b = document.createElement('b'); e.textContent = t.name; b.textContent = t.pos; s.append(i, e, b); return s; }));
-  leg.style.cssText = L.beside ? `left:${L.box + 14}px;right:44px;top:0;bottom:0` : `left:${c - L.a * .34}px;width:${L.a * .68}px;top:${cy - L.a * .3}px;height:${L.a * .56}px`; leg.classList.toggle('beside', L.beside);
+  leg.style.cssText = L.beside ? `left:${L.box + 14}px;right:${L.box > 175 ? 12 : 44}px;top:0;bottom:0` : `left:${c - L.a * .34}px;width:${L.a * .68}px;top:${cy - L.a * .3}px;height:${L.a * .56}px`; leg.classList.toggle('beside', L.beside);
   for (const m of [...men.children]) if (!d.teams.some(t => t.id === m.dataset.id)) m.remove();
   for (const t of d.teams) {
     let m = [...men.children].find(m => m.dataset.id === t.id); if (!m) { m = document.createElement('button'); m.className = 'man'; m.dataset.id = t.id; men.append(m); A.at[t.id] = t.pos; }

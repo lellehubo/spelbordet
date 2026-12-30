@@ -1,7 +1,7 @@
 # Spelkväll
 
 Hjälper er att spela **ert eget fysiska frågespel** över videolänk. Appen innehåller inga frågor och inget bräde: de ligger på ert bord.
-Den ger bild och ljud, visar brädet live och håller ordning på brickor, turer, utmaningar och poäng. Version 3.3.0, 2026-12-29.
+Den ger bild och ljud, visar brädet live och håller ordning på brickor, turer, utmaningar och poäng. Version 3.4.0, 2026-12-29.
 
 Arkiv i samma repo: grenen `honshjarnor` (Hönshjärnor, eget knasigt frågespel) och `main` (första Spelbordet).
 
@@ -25,3 +25,9 @@ Slås på med `ANTHROPIC_API_KEY`. Stängs av med `VISION_OFF=1`. Tak: `VISION_D
 ## Drift
 Railway-projekt `langbordet`. Driftsätt med angiven commit från grenen `spelkvall`, annars byggs `main`.
 Miljövariabler: `PORT`, `TURN_PORT`, `TURN_SECRET`, `TURN_PUBLIC`, `DATA_DIR`. Typsnitt: Marcellus och Familjen Grotesk (OFL). Ikoner: Lucide (ISC).
+
+## Enheter
+
+Rekommenderat: en laptop eller skärm per plats (kamera, mikrofon, högtalare) och en telefon per spelare som handkontroll. Telefonen ansluter via QR-koden i lobbyn, väljer namn och har varken bild eller ljud. Försvinner telefonen tar laptopen tillbaka knapparna. Bara telefoner fungerar också, då syns alla fyra i ett rutnät.
+
+Test: `node test/hander.mjs [url]` (laptop plus telefoner) och `node test/telefoner.mjs [url]` (fyra telefoner).

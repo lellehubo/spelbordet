@@ -5,7 +5,8 @@ import { createHash, randomBytes, randomInt } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { cats, newRoom, seat, apply, view, fixAudio, RuleError } from './lib/engine.js';
+import QRCode from 'qrcode';
+import { people, cats, newRoom, seat, apply, view, fixAudio, RuleError } from './lib/engine.js';
 import * as vision from './lib/vision.js';
 import { startTurn, credentials } from './lib/turn.js';
 
@@ -67,7 +68,12 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname.startsWith('/api/bord/')) {
     if (limited(req, 40)) return json({ error: 'Vänta en minut' }, 429);
     const r = rooms.get(url.pathname.slice(10).toUpperCase());
-    return r ? json({ code: r.room.code, places: [...new Set(Object.values(r.room.devices).map(d => d.place))], playing: !!r.room.game }) : json({ error: 'Rummet finns inte' }, 404);
+    return r ? json({ code: r.room.code, places: [...new Set(Object.values(r.room.devices).map(d => d.place))], people: people(r.room).map(p => ({ name: p.name, place: p.place })), playing: !!r.room.game }) : json({ error: 'Rummet finns inte' }, 404);
+  }
+  if (url.pathname.startsWith('/api/qr/')) {
+    const c = url.pathname.slice(8).toUpperCase(), host = String(req.headers.host || ''); if (!rooms.has(c) || !/^[a-z0-9.:-]+$/i.test(host) || limited(req, 60)) return json({ error: 'Hittades inte' }, 404);
+    const svg = await QRCode.toString(`${/^(localhost|127\.)/.test(host) ? 'http' : 'https'}://${host}/?bord=${c}`, { type: 'svg', margin: 2, errorCorrectionLevel: 'M', color: { dark: '#0d1724', light: '#f4eee2' } });
+    res.writeHead(200, { ...HEAD, 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' }); return res.end(svg);
   }
   if (url.pathname === '/api/bild' && req.method === 'POST') {   // a still picture of the table, never stored
     if (limited(req, 40)) return json({ error: 'Vänta en minut' }, 429);

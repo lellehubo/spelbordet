@@ -20,20 +20,28 @@ function hall(msg = '') {
   const invited = (params.get('bord') || '').toUpperCase(), last = store.get('seat' + slot), back = last && (!invited || invited === last.code);
   $('#hall').innerHTML = `<div class="hallbox">${logo()}<h1>Spelkväll</h1><p class="lead">Spela ert eget brädspel tillsammans, fast ni sitter på olika håll.</p>
     ${msg ? `<p class="fault" role="alert">${esc(msg)}</p>` : ''}
-    ${back ? `<button class="btn big" id="back">Tillbaka till ${esc(last.code)}<small>${last.role ? 'Brädeskamera' : esc(last.names.join(' & '))}, ${esc(last.place)}</small></button>` : ''}
+    ${back ? `<button class="btn big" id="back">Tillbaka till ${esc(last.code)}<small>${last.role === 'kamera' ? 'Brädeskamera' : esc(last.names.join(' & '))}, ${esc(last.place)}</small></button>` : ''}
     ${invited && !back ? '' : `<button class="btn ${back ? 'ghost' : 'big'}" id="new">Öppna ett nytt rum</button>`}
     <form id="codeform"><label for="code">Har ni fått en rumskod?</label><div class="row"><input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="8" placeholder="t.ex. BALUKO42" value="${esc(back ? '' : invited)}"><button class="btn">Gå in</button></div></form>
     <button class="link" id="how">Så fungerar det</button></div>`;
   $('#new')?.addEventListener('click', () => sitForm(null, [])); $('#back')?.addEventListener('click', () => { unlock(); sit(last.code, last.names, last.place, last.role); }); $('#how').onclick = help;
   $('#codeform').onsubmit = async e => {
     e.preventDefault(); const c = $('#code').value.trim().toUpperCase(); if (!c) return $('#code').focus();
-    try { const r = await fetch('/api/bord/' + encodeURIComponent(c)), j = await r.json(); if (!r.ok) return hall(r.status === 404 ? `Rummet ${c} finns inte. Kontrollera koden med den som bjöd in.` : j.error); sitForm(c, j.places); }
+    try { const r = await fetch('/api/bord/' + encodeURIComponent(c)), j = await r.json(); if (!r.ok) return hall(r.status === 404 ? `Rummet ${c} finns inte. Kontrollera koden med den som bjöd in.` : j.error); j.people?.length ? whoAreYou(c, j) : sitForm(c, j.places); }
     catch { hall('Det gick inte att nå servern. Kontrollera nätet och försök igen.'); }
   };
   if (invited && !back && !msg) $('#codeform').requestSubmit();
 }
+/** A phone next to the shared screen: pick your name and it becomes your own controls. No camera, no sound. */
+function whoAreYou(c, j) {
+  $('#hall').innerHTML = `<div class="hallbox who"><h1>Rum ${esc(c)}</h1><h2>Vem är du?</h2><p class="lead">Välj ditt namn, så blir telefonen din handkontroll. Bild och ljud går genom den stora skärmen.</p>
+    ${j.places.map(pl => { const p = j.people.filter(x => x.place === pl); return p.length ? `<section><h3>${esc(pl)}</h3><div class="names">${p.map(x => `<button class="btn" data-n="${esc(x.name)}" data-p="${esc(pl)}">${esc(x.name)}</button>`).join('')}</div></section>` : ''; }).join('')}
+    <button class="btn ghost" id="newseat">Den här enheten ska ha kamera och ljud</button><p class="hint">Välj det för en laptop på en ny plats, eller om ni spelar med bara telefoner.</p></div>`;
+  $$('[data-n]').forEach(b => b.onclick = () => { unlock(); b.disabled = true; sit(c, [b.dataset.n], b.dataset.p, 'hand'); }); $('#newseat').onclick = () => sitForm(c, j.places);
+}
 async function getMedia(cam, mic, role) {
   const md = navigator.mediaDevices; if (!md?.getUserMedia) return null;
+  if (role === 'hand') return null;
   if (role) { try { const s = await md.getUserMedia({ video: { ...(cam ? { deviceId: { exact: cam } } : { facingMode: { ideal: 'environment' } }), width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 15 } } }); s.getVideoTracks()[0].contentHint = 'detail'; return s; } catch { return null; } }
   const video = { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 }, ...(cam ? { deviceId: { exact: cam } } : { facingMode: 'user' }) }, audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, ...(mic ? { deviceId: { exact: mic } } : {}) };
   for (const c of [{ video, audio }, { video: true, audio: true }, { audio }, { video }]) try { return await md.getUserMedia(c); } catch {}
@@ -59,7 +67,7 @@ function sitForm(c, places) {
 async function sit(c, names, place, role) {
   code = c; seatInfo = { names, place, role }; quit = false; stream ||= await getMedia(null, null, role);
   mesh = new Mesh({ me: ident.id, send: (to, d) => tx({ t: 'sig', to, d }), onChange: () => S && render() });
-  mesh.stream = stream; mesh.board = !!role; mesh.deaf = id => !!S?.devices[id]?.role; connect(); awake();
+  mesh.stream = stream; mesh.board = role === 'kamera'; mesh.deaf = id => S?.devices[id]?.role === 'kamera'; connect(); awake();
 }
 const tx = o => { if (ws?.readyState === 1) { ws.send(JSON.stringify(o)); return true; } return false; };
 const act = a => { if (!tx({ t: 'act', a })) toast('Ingen kontakt just nu. Vi försöker igen.'); };
@@ -83,8 +91,8 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && co
 
 /* ================= State helpers ================= */
 const G = () => S?.game, me = () => S.devices[ident.id], team = id => S.teams.find(t => t.id === id), is = id => S.mine.includes(id), col = t => TEAM[t.color];
-const alone = () => Object.values(S.devices).filter(d => d.online && !d.role).length < 2, steps = n => `${Math.abs(n)} steg`, who = id => S?.devices[id]?.names.join(' & ') || 'Någon';
-const nm = t => `<b class="nm" style="--team:${col(t)}">${esc(t.name)}</b>`, cams = () => Object.values(S.devices).filter(d => d.role && d.online && d.place !== me().place);
+const alone = () => Object.values(S.devices).filter(d => d.online && d.role !== 'kamera').length < 2, steps = n => `${Math.abs(n)} steg`, who = id => S?.devices[id]?.names.join(' & ') || 'Någon';
+const nm = t => `<b class="nm" style="--team:${col(t)}">${esc(t.name)}</b>`, cams = () => Object.values(S.devices).filter(d => d.role === 'kamera' && d.online && d.place !== me().place);
 const B = (a, t, c = '') => `<button class="btn ${c}" data-do="${esc(JSON.stringify(a))}">${t}</button>`;
 
 /* ================= Bar, faces, live board ================= */
@@ -102,7 +110,7 @@ function stage() {
   const m = me(), here = S.audio[m.place] === ident.id, hush = !!S.whisper[m.place];
   stream?.getAudioTracks().forEach(t => { t.enabled = here && ui.mic && !hush; }); stream?.getVideoTracks().forEach(t => { t.enabled = ui.cam; });
   const flag = (id, on, a, b) => { const e = $(id), k = on ? a : b; if (e.k !== k) { e.k = k; $('.ic', e).outerHTML = icon(k); } e.classList.toggle('off', !on); }; flag('#mic', ui.mic && here, 'mic', 'mic-off'); flag('#cam', ui.cam && !!stream?.getVideoTracks().length, 'video', 'video-off'); $('#whisper').classList.toggle('on', hush); $('#whisper').setAttribute('aria-pressed', hush);
-  const away = Object.values(S.devices).filter(d => d.place !== m.place), far = away.filter(d => !d.role).sort((a, b) => a.place.localeCompare(b.place) || a.id.localeCompare(b.id)), box = $('#faces'), T = G()?.turn;
+  const hand = m.role === 'hand', away = hand ? [] : Object.values(S.devices).filter(d => d.id !== ident.id && d.role !== 'hand' && (d.place !== m.place || !d.role)), far = away.filter(d => !d.role).sort((a, b) => a.place.localeCompare(b.place) || a.id.localeCompare(b.id)), box = $('#faces'), T = G()?.turn;
   const paint = (id, d, src, state) => {
     let f = $(`[data-dev="${id}"]`, box); if (!f) { f = document.createElement('figure'); f.className = 'face'; f.dataset.dev = id; f.innerHTML = '<video autoplay playsinline></video><i class="nocam"></i><span class="tag"></span><figcaption></figcaption>'; $('video', f).muted = true; box.append(f); }
     setVid($('video', f), src); const ts = S.teams.filter(t => t.members.some(k => d.names.some(n => k === d.place + '|' + n.toLowerCase()))), lead = ts.find(t => t.id === T?.team) || ts[0];
@@ -110,7 +118,7 @@ function stage() {
     const tag = !d.online ? 'Borta' : S.whisper[d.place] ? 'Överlägger' : T?.challenges.some(c => ts.some(t => t.id === c.team)) ? 'Utmanar' : state && state !== 'connected' ? 'Kopplar upp…' : ''; put($('.tag', f), tag); $('.tag', f).hidden = !tag; return f;
   };
   $$('.face', box).forEach(f => { if (f.dataset.dev !== 'me' && !far.some(d => d.id === f.dataset.dev)) f.remove(); });
-  for (const d of far) { const p = mesh.peers.get(d.id); $('video', paint(d.id, d, p?.stream, p?.state || 'new')).muted = !(here && S.audio[d.place] === d.id); }
+  for (const d of far) { const p = mesh.peers.get(d.id); $('video', paint(d.id, d, p?.stream, p?.state || 'new')).muted = !(here && d.place !== m.place && S.audio[d.place] === d.id); }
   paint('me', m, stream).classList.add('self'); box.dataset.n = far.length;
   let e = $('.empty', box); if (!far.length && !e) { e = document.createElement('div'); e.className = 'empty'; e.innerHTML = '<p>Ingen på andra sidan ännu.</p><button class="btn">Bjud in</button>'; $('button', e).onclick = share; box.prepend(e); } else if (far.length) e?.remove();
   const c = cams(); if (c.length > ui.cams) { ui.view = 'bada'; toast(`Nu ser ni brädet i ${c[0].place}.`); } ui.cams = c.length; $('#views').hidden = !c.length;
@@ -138,8 +146,11 @@ const canMove = id => is(id) || alone() || !Object.values(S.devices).some(d => d
 
 /* ================= Panel ================= */
 function render() {
-  if (!S || !$('#bar').children.length || !me()) return; if (me().role) return camself();
+  if (!S || !$('#bar').children.length || !me()) return; if (me().role === 'kamera') return camself();
   const g = G(); if (g?.phase !== 'swap') ui.swap = null; if (g?.phase !== 'place') ui.sel = null;
+  // When everyone at a shared screen has their own phone, that screen only shows faces, board and what happens.
+  const held = Object.values(S.devices).filter(d => d.role === 'hand' && d.online && d.place === me().place).flatMap(d => d.names.map(n => n.toLowerCase()));
+  document.body.classList.toggle('hand', me().role === 'hand'); document.body.classList.toggle('show', !me().role && !!g && me().names.every(n => held.includes(n.toLowerCase())));
   document.body.dataset.phase = g?.phase || 'lobby'; stage(); prompt(); document.body.dataset.teams = S.teams.length; g ? teams() : lobby(); track();
 }
 function prompt() {
@@ -178,7 +189,7 @@ function prompt() {
 }
 function lobby() {
   const s = S.settings, seg = (k, o) => `<div class="seg">${o.map(([v, t]) => `<button data-set="${k}" data-v="${v}" aria-checked="${String(s[k]) === String(v)}">${t}</button>`).join('')}</div>`, num = (k, t) => `<label class="num">${t}<input type="number" inputmode="numeric" data-num="${k}" value="${s[k]}" min="0" max="99"></label>`;
-  put($('#content'), `<div class="teams">${S.teams.map(t => `<button class="pickteam" data-color="${t.id}" style="--team:${col(t)}"><i></i><b>${esc(t.name)}</b><span>${COLOR_NAME[t.color]}. Tryck för att byta färg.</span>${S.wins[t.name] ? `<span>Vunna: ${S.wins[t.name]}</span>` : ''}</button>`).join('')}</div>
+  put($('#content'), `${me().role ? '' : `<div class="qr"><img src="/api/qr/${esc(code)}" alt="QR-kod till rummet" width="132" height="132"><p><b>Ta fram telefonerna</b>Skanna koden och välj ditt namn. Då får du dina egna kategorier och knappar i handen.</p></div>`}<div class="teams">${S.teams.map(t => `<button class="pickteam" data-color="${t.id}" style="--team:${col(t)}"><i></i><b>${esc(t.name)}</b><span>${COLOR_NAME[t.color]}. Tryck för att byta färg.</span>${S.wins[t.name] ? `<span>Vunna: ${S.wins[t.name]}</span>` : ''}</button>`).join('')}</div>
     <div class="opts"><div><h3>Spelare</h3>${seg('form', [['person', 'Var och en för sig'], ['plats', 'Lag per plats'], ['blandat', 'Blandade lag']])}</div><div><h3>Kategoribrickor</h3>${seg('tiles', [['pase', 'Vi drar ur påsen'], ['app', 'Appen drar']])}</div></div>
     ${B({ t: 'start' }, 'Börja spela', 'big')}
     <details ${ui.more ? 'open' : ''}><summary>Regler, poäng och kategorier</summary><div class="nums">${num('goal', 'Steg till mål')}${num('challenges', 'Utmaningar per lag')}${num('early', 'Utmaning före frågan, rätt')}${num('late', 'Utmaning efter frågan, rätt')}${num('loss', 'Utmaning, fel (minus)')}${num('bonus', 'Skriv: alla rätt (plus), annars minus')}${num('stretch', 'Rutor på upploppet')}</div><h3>Utmaningar och byten</h3>${seg('refill', [[1, 'Nya varje runda'], [0, 'Räcker hela partiet']])}<h3>Kategorier (${S.cats.length})</h3><textarea id="cats" rows="4">${esc(s.cats)}</textarea></details>`);
@@ -202,7 +213,7 @@ function bag(id) {
 }
 
 /* ================= Reading the tiles with a camera ================= */
-const anyCam = () => Object.values(S.devices).find(d => d.role && d.online);
+const anyCam = () => Object.values(S.devices).find(d => d.role === 'kamera' && d.online);
 const jpegFrom = (src, w, h) => new Promise(res => { const k = Math.min(1, 2400 / Math.max(w, h)), c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k); c.getContext('2d').drawImage(src, 0, 0, c.width, c.height); c.toBlob(res, 'image/jpeg', .92); });
 const upload = (blob, to) => fetch('/api/bild', { method: 'POST', headers: { 'content-type': 'image/jpeg', 'x-rum': code, 'x-enhet': ident.id, 'x-nyckel': ident.secret, ...(to ? { 'x-till': to } : {}) }, body: blob });
 /** Runs on the board camera: a full photo where the browser allows it, otherwise the current video frame. */
