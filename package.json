@@ -1,1 +1,1 @@
-{"name":"spelkvall","version":"3.5.0","private":true,"type":"module","engines":{"node":">=22"},"scripts":{"start":"node server.js","test":"node --test test/*.test.js"},"dependencies":{"qrcode":"^1.5.4","ws":"^8.18.0"}}
+{"name":"spelkvall","version":"3.5.1","private":true,"type":"module","engines":{"node":">=22"},"scripts":{"start":"node server.js","test":"node --test test/*.test.js"},"dependencies":{"qrcode":"^1.5.4","ws":"^8.18.0"}}
