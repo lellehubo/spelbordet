@@ -1,25 +1,29 @@
 /**
- * The app's own board: a string of lights. Twenty lamps, lit as the players pass, and the last ones ringed.
- * Drawn from the state alone; pieces walk lamp by lamp to their new place.
+ * The app's own board: a string of lights hung in a square. The start corner is also the goal.
+ * With 20 steps there are six lamps to a side. Drawn from the state alone; pieces walk lamp by lamp.
  */
 import { icon } from './art.js';
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 
+/** Lamp positions clockwise round a square, from the lower left corner. Side: 0 left, 1 top, 2 right, 3 bottom. */
 function layout(w, h, n, big) {
-  const rows = big ? (w < h ? 5 : 3) : w < 700 ? 2 : 1, per = Math.ceil(n / rows), pad = big ? Math.max(44, Math.min(w * .1, 90)) : 24, right = big ? pad : 58, top = big ? h * .14 : 0, area = big ? h * .7 : h, rh = area / rows;
-  const pts = Array.from({ length: n }, (_, i) => { const r = Math.floor(i / per), k = i % per, m = Math.min(per, n - r * per), t = per > 1 ? k / (per - 1) : 0, x = pad + (r % 2 ? 1 - t : t) * (w - pad - right); return { x, y: top + rh * r + rh * (big ? .3 : rows > 1 ? .3 : .34) + Math.sin(Math.PI * t) * rh * (big ? .26 : rows > 1 ? .12 : .2), r, m }; });
-  const gap = (w - pad - right) / Math.max(1, per - 1); return { pts, size: Math.round(Math.max(20, Math.min(big ? 54 : 32, gap * (big ? .72 : .8)))), bulb: Math.max(3.5, Math.min(big ? 13 : 7, gap * .15)) };
+  const beside = !big && w > h * 1.6, box = Math.min(w, h), pad = big ? Math.max(38, box * .09) : Math.max(17, box * .085), a = box - pad * 2, x0 = beside ? pad : (w - a) / 2, y0 = (h - a) / 2;
+  const pts = Array.from({ length: n }, (_, i) => { const t = i * 4 / n, side = Math.min(3, Math.floor(t)), f = (t - side) * a; return side === 0 ? { x: x0, y: y0 + a - f, side } : side === 1 ? { x: x0 + f, y: y0, side } : side === 2 ? { x: x0 + a, y: y0 + f, side } : { x: x0 + a - f, y: y0 + a, side }; });
+  const gap = a * 4 / n; return { pts, x0, y0, a, beside, box, gap, size: Math.round(Math.max(17, Math.min(46, gap * .62))), bulb: Math.max(3.5, Math.min(17, gap * .2)) };
 }
 
 export function drawTrack(el, d) {
   const w = el.clientWidth, h = el.clientHeight; if (w < 60 || h < 40) return;
   if (!el.api) { el.innerHTML = `<div class="art"></div><div class="men"></div><div class="legend"></div><button class="zoom"></button>`; el.api = { at: {}, run: {} }; }
-  const A = el.api, n = d.goal + 1, L = layout(w, h, n, d.big); A.L = L; A.d = d;
-  const lead = Math.max(...d.teams.map(t => A.at[t.id] ?? t.pos)), cord = L.pts.map((p, i) => { const q = L.pts[i - 1]; if (!i) return `M${p.x} ${p.y}`; if (q.r === p.r) return `L${p.x.toFixed(1)} ${p.y.toFixed(1)}`; const out = p.x > w / 2 ? 1 : -1, b = d.big ? Math.min(60, w * .08) : 18; return `C${q.x + out * b} ${q.y} ${p.x + out * b} ${p.y} ${p.x} ${p.y}`; }).join('');
-  const html = `<svg aria-hidden="true"><path class="cord" d="${cord}"/>${L.pts.map((p, i) => { const last = d.stretch && i >= d.goal - d.stretch && i < d.goal, y = p.y + L.bulb * 1.3; return `${i <= lead && i ? `<circle class="halo" cx="${p.x}" cy="${y}" r="${L.bulb * 2.6}"/>` : ''}<circle class="bulb ${i && i <= lead ? 'lit' : ''} ${last ? 'last' : ''} ${i === d.goal ? 'goal' : ''}" cx="${p.x}" cy="${y}" r="${i === d.goal ? L.bulb * 1.5 : L.bulb}"/>${i === 0 ? `<text x="${p.x}" y="${y + L.bulb + (d.big ? 24 : 15)}">Start</text>` : i === d.goal ? `<text x="${p.x}" y="${y + L.bulb * 1.5 + (d.big ? 24 : 15)}">Mål</text>` : d.big || i % 5 === 0 ? `<text x="${p.x}" y="${y + L.bulb + (d.big ? 24 : 15)}">${i}</text>` : ''}`; }).join('')}</svg>`;
+  const A = el.api, n = d.goal, L = layout(w, h, n, d.big); A.L = L; A.d = d;
+  const lead = Math.max(...d.teams.map(t => A.at[t.id] ?? t.pos)), c = L.x0 + L.a / 2, cy = L.y0 + L.a / 2, wide = L.gap > 34;
+  const html = `<svg aria-hidden="true"><rect class="cord" x="${L.x0}" y="${L.y0}" width="${L.a}" height="${L.a}" rx="${L.bulb}"/>${L.pts.map((p, i) => {
+    const last = d.stretch && i >= d.goal - d.stretch, on = i ? i <= lead : lead >= d.goal, r = i ? L.bulb : L.bulb * 1.45, k = L.bulb + (d.big ? 20 : 13), tx = p.x + (p.side === 0 ? k : p.side === 2 ? -k : 0), ty = p.y + (p.side === 1 ? k : p.side === 3 ? -k : 0), corner = i % (n / 4) === 0;
+    return `${on ? `<circle class="halo" cx="${p.x}" cy="${p.y}" r="${r * 2.1}"/>` : ''}<circle class="bulb ${on ? 'lit' : ''} ${last ? 'last' : ''} ${i ? '' : 'goal'}" cx="${p.x}" cy="${p.y}" r="${r}"/>${wide && i && !corner ? `<text x="${tx}" y="${ty}" dy=".34em">${i}</text>` : ''}`; }).join('')}${L.box > 135 ? `<text class="sg" x="${L.x0 + L.bulb * 2 + 5}" y="${L.y0 + L.a - L.bulb * 2 - (wide ? (d.big ? 34 : 24) : 5)}">Start och mål</text>` : ''}</svg>`;
   const art = el.querySelector('.art'); if (art.h !== html) { art.h = html; art.innerHTML = html; }
   const z = el.querySelector('.zoom'); if (z.big !== d.big) { z.big = d.big; z.innerHTML = d.big ? icon('x') : icon('expand'); z.setAttribute('aria-label', d.big ? 'Stäng helskärm' : 'Visa brädet i helskärm'); } z.onclick = e => { e.stopPropagation(); d.onToggle(); }; art.onclick = d.big ? null : d.onToggle; art.style.cssText = 'position:absolute;inset:0;cursor:' + (d.big ? 'default' : 'zoom-in');
-  const leg = el.querySelector('.legend'), men = el.querySelector('.men'); leg.replaceChildren(...d.teams.map(t => { const s = document.createElement('span'), i = document.createElement('i'); s.style.setProperty('--team', t.color); s.append(i, `${t.name} ${t.pos}`); return s; }));
+  const leg = el.querySelector('.legend'), men = el.querySelector('.men'); leg.replaceChildren(...d.teams.map(t => { const s = document.createElement('span'), i = document.createElement('i'); s.style.setProperty('--team', t.color); const e = document.createElement('em'), b = document.createElement('b'); e.textContent = t.name; b.textContent = t.pos; s.append(i, e, b); return s; }));
+  leg.style.cssText = L.beside ? `left:${L.box + 14}px;right:44px;top:0;bottom:0` : `left:${c - L.a * .34}px;width:${L.a * .68}px;top:${cy - L.a * .3}px;height:${L.a * .56}px`; leg.classList.toggle('beside', L.beside);
   for (const m of [...men.children]) if (!d.teams.some(t => t.id === m.dataset.id)) m.remove();
   for (const t of d.teams) {
     let m = [...men.children].find(m => m.dataset.id === t.id); if (!m) { m = document.createElement('button'); m.className = 'man'; m.dataset.id = t.id; men.append(m); A.at[t.id] = t.pos; }
@@ -29,8 +33,12 @@ export function drawTrack(el, d) {
   place(el);
 }
 function place(el) {
-  const { L, d, at } = el.api, men = [...el.querySelectorAll('.man')];
-  for (const m of men) { const id = m.dataset.id, s = Math.min(at[id], L.pts.length - 1), same = d.teams.filter(t => Math.min(at[t.id], L.pts.length - 1) === s), k = same.findIndex(t => t.id === id), p = L.pts[s], off = (k - (same.length - 1) / 2) * L.size * .5; m.style.transform = `translate(${Math.max(0, Math.min(el.clientWidth - L.size, p.x - L.size / 2 + off))}px,${p.y - L.size * .72}px)`; m.style.zIndex = 5 + k; }
+  const { L, d, at } = el.api, n = L.pts.length;
+  for (const m of el.querySelectorAll('.man')) {
+    const id = m.dataset.id, s = at[id] % n, same = d.teams.filter(t => at[t.id] % n === s), k = same.findIndex(t => t.id === id), p = L.pts[s], q = L.size * .36, many = same.length > 1;
+    const dx = many ? (k % 2 ? q : -q) : 0, dy = same.length > 2 ? (k > 1 ? q : -q) : 0;                       // two side by side, three or four in a cluster
+    m.style.transform = `translate(${p.x - L.size / 2 + dx}px,${p.y - L.size / 2 + dy}px)`; m.style.zIndex = 5 + k;
+  }
 }
 async function walk(el, id) {
   const A = el.api; A.run[id] = true;
