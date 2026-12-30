@@ -1,7 +1,7 @@
 # Spelkväll
 
 Hjälper er att spela **ert eget fysiska frågespel** över videolänk. Appen innehåller inga frågor och inget bräde: de ligger på ert bord.
-Den ger bild och ljud, visar brädet live och håller ordning på brickor, turer, utmaningar och poäng. Version 3.1.0, 2026-12-29.
+Den ger bild och ljud, visar brädet live och håller ordning på brickor, turer, utmaningar och poäng. Version 3.2.0, 2026-12-29.
 
 Arkiv i samma repo: grenen `honshjarnor` (Hönshjärnor, eget knasigt frågespel) och `main` (första Spelbordet).
 
@@ -13,7 +13,7 @@ Arkiv i samma repo: grenen `honshjarnor` (Hönshjärnor, eget knasigt frågespel
 Webbläsartestet kräver Playwright.
 
 ## Delar
-`lib/engine.js` regler och tillstånd, `RULES` högst upp är standardpoängen · `lib/turn.js` videorelä · `server.js` realtid och sparade rum · `public/` klienten, utan byggsteg.
+`public/track.js` brädet som ljusslinga · `lib/engine.js` regler och tillstånd, `RULES` högst upp är standardpoängen · `lib/turn.js` videorelä · `server.js` realtid och sparade rum · `public/` klienten, utan byggsteg.
 
 ## Video och ljud
 Bild och ljud går krypterat direkt mellan platserna. En skärm per plats äger mikrofon och högtalare. Brädeskameran är ingen spelare och har aldrig ljud. Inget spelas in.

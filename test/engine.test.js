@@ -1,6 +1,6 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { newRoom, seat, apply, view, deriveTeams, controls, cats, RuleError } from '../lib/engine.js';
-const table = (set = {}) => { const r = newRoom('T'); seat(r, 'a', ['Lelle', 'Kerstin'], 'Stockholm'); seat(r, 'b', ['Anna', 'Peder'], 'Skellefteå'); apply(r, 'a', { t: 'settings', set: { tiles: 'app', ...set } }); return r; };
+const table = (set = {}) => { const r = newRoom('T'); seat(r, 'a', ['Lelle', 'Kerstin'], 'Stockholm'); seat(r, 'b', ['Anna', 'Peder'], 'Skellefteå'); apply(r, 'a', { t: 'settings', set: { tiles: 'app', form: 'plats', ...set } }); return r; };
 const dev = (r, id) => ['a', 'b'].find(d => controls(r, d).includes(id)), foe = (r, id) => r.game.teams.find(t => t.id !== id).id, T = (r, id) => r.game.teams.find(t => t.id === id);
 const lay = (r, stop) => { for (const t of r.game.teams) { if (t.ready) continue; const d = dev(r, t.id); [...t.hand].forEach((b, i) => apply(r, d, { t: 'place', team: t.id, tile: b.id, slot: i })); apply(r, d, { t: 'ready', team: t.id, on: true }); } if (stop !== true) for (const t of r.game.teams) if (r.game.phase === 'swap' && !t.swapped) apply(r, dev(r, t.id), { t: 'keep', team: t.id }); };
 const begin = (set, pos = 10) => { const r = table(set); apply(r, 'a', { t: 'start' }); lay(r); r.game.teams.forEach(t => t.pos = pos); const id = r.game.turn.team, o = foe(r, id); return { r, id, o, a: dev(r, id), b: dev(r, o) }; };
