@@ -1,7 +1,7 @@
 /** Icons and team colours for Spelkväll. Subject icons come from Lucide, matched by ordinary subject words. */
 import { CAT, UI } from './icons.js';
-export const TEAM = { rod: '#c9596b', bla: '#5b93bd', gron: '#7d9a86', orange: '#d9962e' };
-export const COLOR_NAME = { rod: 'Röd', bla: 'Blå', gron: 'Grön', orange: 'Orange' };
+export const TEAM = { rod: '#c9596b', bla: '#5b93bd', gron: '#7d9a86', orange: '#d9962e', lila: '#a585cf', vit: '#ece5d6', rosa: '#e79ab9', gul: '#ead35c' };
+export const COLOR_NAME = { rod: 'Röd', bla: 'Blå', gron: 'Grön', orange: 'Orange', lila: 'Lila', vit: 'Vit', rosa: 'Rosa', gul: 'Gul' };
 const LIKE = [['geografi', 'Kartan'], ['histor', 'Förr i tiden'], ['naturvet', 'Labbet'], ['natur', 'Naturen'], ['mat', 'Köket'], ['dryck', 'Baren'], ['musik', 'Musik'], ['film', 'Film'], ['tv', 'Tv-soffan'], ['litter', 'Böcker'], ['konst', 'Konst'], ['design', 'Prylar'], ['sport', 'Idrott'], ['språk', 'Språk'], ['teknolog', 'Rymden'], ['teknik', 'Rymden'], ['arkitekt', 'Stockholm'], ['tradition', 'Myter'], ['spel', 'Siffror'], ['näring', 'Siffror'], ['politik', 'Norrut']];
 const EXTRA = { politik: UI.users, samhälle: UI.users, kändis: UI.star, näring: UI.sparkles };
 export const icon = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${UI[n]}</svg>`;

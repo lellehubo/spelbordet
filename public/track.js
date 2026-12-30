@@ -23,21 +23,25 @@ export function drawTrack(el, d) {
   const art = el.querySelector('.art'); if (art.h !== html) { art.h = html; art.innerHTML = html; }
   const z = el.querySelector('.zoom'); if (z.big !== d.big) { z.big = d.big; z.innerHTML = d.big ? icon('x') : icon('expand'); z.setAttribute('aria-label', d.big ? 'Stäng helskärm' : 'Visa brädet i helskärm'); } z.onclick = e => { e.stopPropagation(); d.onToggle(); }; art.onclick = d.big ? null : d.onToggle; art.style.cssText = 'position:absolute;inset:0;cursor:' + (d.big ? 'default' : 'zoom-in');
   const leg = el.querySelector('.legend'), men = el.querySelector('.men'); leg.replaceChildren(...d.teams.map(t => { const s = document.createElement('span'), i = document.createElement('i'); s.style.setProperty('--team', t.color); const e = document.createElement('em'), b = document.createElement('b'); e.textContent = t.name; b.textContent = t.pos; s.append(i, e, b); return s; }));
-  leg.style.cssText = L.beside ? `left:${L.x0 + L.a + Math.max(18, L.size * .8)}px;right:${L.box > 175 ? 12 : 44}px;top:0;bottom:0` : `left:${c - L.a * .34}px;width:${L.a * .68}px;top:${cy - L.a * .3}px;height:${L.a * .56}px`; leg.classList.toggle('beside', L.beside);
+  const tall = d.teams.length > 4 ? .72 : .56; leg.style.cssText = L.beside ? `left:${L.x0 + L.a + Math.max(18, L.size * .8)}px;right:${L.box > 175 ? 12 : 44}px;top:0;bottom:0` : `left:${c - L.a * .34}px;width:${L.a * .68}px;top:${cy - L.a * (tall / 2 + .02)}px;height:${L.a * tall}px`; leg.classList.toggle('beside', L.beside); const rows = d.teams.length, two = L.beside && rows > 4 && h / rows < 25; leg.classList.toggle('two', two); if (rows > 4 && !two) { leg.style.fontSize = Math.max(11, Math.min(d.big ? 30 : 17, (L.beside ? h : L.a * tall) / rows / 1.3)) + 'px'; leg.style.gap = '1px'; }
   for (const m of [...men.children]) if (!d.teams.some(t => t.id === m.dataset.id)) m.remove();
   for (const t of d.teams) {
     let m = [...men.children].find(m => m.dataset.id === t.id); if (!m) { m = document.createElement('button'); m.className = 'man'; m.dataset.id = t.id; men.append(m); A.at[t.id] = t.pos; }
-    m.style.setProperty('--team', t.color); m.style.width = m.style.height = L.size + 'px'; m.textContent = t.name[0]; m.classList.toggle('go', !!t.move); m.classList.toggle('turn', d.turn === t.id); m.tabIndex = t.move ? 0 : -1; m.setAttribute('aria-label', t.move ? `Flytta ${t.name} ${Math.abs(t.move)} steg` : `${t.name}, steg ${t.pos}`); m.onclick = () => t.move && d.onMove(t.id);
+    m.style.setProperty('--team', t.color); m.style.width = m.style.height = L.size + 'px'; m.textContent = mark(t, d.teams); m.classList.toggle('long', m.textContent.length > 1); m.classList.toggle('go', !!t.move); m.classList.toggle('turn', d.turn === t.id); m.tabIndex = t.move ? 0 : -1; m.setAttribute('aria-label', t.move ? `Flytta ${t.name} ${Math.abs(t.move)} steg` : `${t.name}, steg ${t.pos}`); m.onclick = () => t.move && d.onMove(t.id);
     if (A.at[t.id] !== t.pos && !A.run[t.id]) walk(el, t.id);
   }
   place(el);
 }
+/** One letter on each piece, two when several names begin alike. */
+const mark = (t, all) => all.some(x => x !== t && x.name[0] === t.name[0]) ? t.name.slice(0, 2) : t.name[0];
 function place(el) {
   const { L, d, at } = el.api, n = L.pts.length;
   for (const m of el.querySelectorAll('.man')) {
-    const id = m.dataset.id, s = at[id] % n, same = d.teams.filter(t => at[t.id] % n === s), k = same.findIndex(t => t.id === id), p = L.pts[s], q = L.size * .36, many = same.length > 1;
-    const dx = many ? (k % 2 ? q : -q) : 0, dy = same.length > 2 ? (k > 1 ? q : -q) : 0;                       // two side by side, three or four in a cluster
-    m.style.transform = `translate(${p.x - L.size / 2 + dx}px,${p.y - L.size / 2 + dy}px)`; m.style.zIndex = 5 + k;
+    const id = m.dataset.id, s = at[id] % n, same = d.teams.filter(t => at[t.id] % n === s), k = same.findIndex(t => t.id === id), p = L.pts[s], q = L.size * (same.length === 2 ? .5 : .4), many = same.length > 1;
+    const up = L.pts[(s + 1) % n].x === p.x && L.pts[(s + n - 1) % n].x === p.x, pair = many ? (k % 2 ? q : -q) : 0;       // two stand side by side across the track, so that they never cover the next square
+    const dx = same.length === 2 && !up ? 0 : pair, dy = same.length > 2 ? (k > 1 ? q : -q) : up ? 0 : pair;
+    const ring = same.length > 4, w = k / same.length * Math.PI * 2, r = L.size * (same.length > 6 ? .8 : .66);
+    m.style.transform = ring ? `translate(${p.x - L.size / 2 + Math.sin(w) * r}px,${p.y - L.size / 2 - Math.cos(w) * r}px) scale(.8)` : `translate(${p.x - L.size / 2 + dx}px,${p.y - L.size / 2 + dy}px)`; m.style.zIndex = 5 + k;
   }
 }
 async function walk(el, id) {

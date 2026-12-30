@@ -15,12 +15,13 @@ const ui = { view: 'bada', mic: true, cam: true, sel: null, swap: null, gong: 0,
 const put = (el, html) => { if (el.h !== html) { el.h = html; el.innerHTML = html; } };
 
 /* ================= Entrance ================= */
+const and = n => n.length < 2 ? n[0] || '' : `${n.slice(0, -1).join(', ')} & ${n.at(-1)}`;
 function hall(msg = '') {
   $('#room').hidden = true; $('#hall').hidden = false;
   const invited = (params.get('bord') || '').toUpperCase(), last = store.get('seat' + slot), back = last && (!invited || invited === last.code);
   $('#hall').innerHTML = `<div class="hallbox">${logo()}<h1>Spelkväll</h1><p class="lead">Spela ert eget brädspel tillsammans, fast ni sitter på olika håll.</p>
     ${msg ? `<p class="fault" role="alert">${esc(msg)}</p>` : ''}
-    ${back ? `<button class="btn big" id="back">Tillbaka till ${esc(last.code)}<small>${last.role === 'kamera' ? 'Brädeskamera' : esc(last.names.join(' & '))}, ${esc(last.place)}</small></button>` : ''}
+    ${back ? `<button class="btn big" id="back">Tillbaka till ${esc(last.code)}<small>${last.role === 'kamera' ? 'Brädeskamera' : esc(and(last.names))}, ${esc(last.place)}</small></button>` : ''}
     ${invited && !back ? '' : `<button class="btn ${back ? 'ghost' : 'big'}" id="new">Öppna ett nytt rum</button>`}
     <form id="codeform"><label for="code">Har ni fått en rumskod?</label><div class="row"><input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="8" placeholder="t.ex. BALUKO42" value="${esc(back ? '' : invited)}"><button class="btn">Gå in</button></div></form>
     <button class="link" id="how">Så fungerar det</button></div>`;
@@ -47,20 +48,29 @@ async function getMedia(cam, mic, role) {
   for (const c of [{ video, audio }, { video: true, audio: true }, { audio }, { video }]) try { return await md.getUserMedia(c); } catch {}
   return null;
 }
+/** How many play at this place, with one name field each. */
+const crew = names => `<fieldset class="crew"><legend>Hur många spelar hos er?</legend><div class="step"><button type="button" data-step="-1" aria-label="Färre">–</button><output id="count">${Math.max(1, names.length || 2)}</output><button type="button" data-step="1" aria-label="Fler">+</button></div><div id="people">${Array.from({ length: Math.max(1, names.length || 2) }, (_, i) => seatName(i, names[i])).join('')}</div></fieldset>`;
+const seatName = (i, v = '') => `<input ${i ? '' : 'id="names" required'} maxlength="80" placeholder="Spelare ${i + 1}" aria-label="Spelare ${i + 1}" value="${esc(v)}" autocomplete="off">`;
+function bindCrew() { $$('[data-step]').forEach(b => b.onclick = () => { const box = $('#people'), n = box.children.length + +b.dataset.step; if (n < 1 || n > 8) return; if (n > box.children.length) { box.insertAdjacentHTML('beforeend', seatName(n - 1)); box.lastElementChild.focus(); } else box.lastElementChild.remove(); $('#count').textContent = n; }); }
+function crewNames() { const n = $$('#people input').flatMap(i => i.value.split(/,|&| och /)).map(s => s.trim()).filter(Boolean); if (new Set(n.map(x => x.toLowerCase())).size < n.length) { toast('Två spelare på samma plats kan inte heta likadant.'); return []; } return n; }
+function editCrew() {
+  open(`<h2>Spelare i ${esc(me().place)}</h2><form id="crew">${crew(me().names)}<button class="btn big">Spara</button></form>`); bindCrew();
+  $('#crew').onsubmit = e => { e.preventDefault(); const n = crewNames(); if (!n.length) return; if (S.teams.reduce((k, t) => k + t.size, 0) - me().names.length + n.length > 8) return toast('Ni kan vara högst åtta spelare.'); seatInfo = { ...seatInfo, names: n }; const old = ws; connect(); old.close(); $('#dlg').close(); };
+}
 function sitForm(c, places) {
   const last = store.get('seat' + slot) || {};
   $('#hall').innerHTML = `<form class="hallbox sit" id="sit"><h1>${c ? `Rum ${esc(c)}` : 'Nytt rum'}</h1><div class="preview"><video id="pv" autoplay playsinline muted></video><p id="pvtxt">Slår på kameran…</p></div>
     <label for="place">Var är ni?</label><input id="place" required maxlength="24" placeholder="Stockholm" list="places" value="${esc(last.place || '')}" autocomplete="off"><datalist id="places">${places.map(p => `<option value="${esc(p)}">`).join('')}</datalist>
     ${places.length ? `<div class="chips">${places.map(p => `<button type="button" class="chip" data-p="${esc(p)}">${esc(p)}</button>`).join('')}</div>` : ''}
-    <label for="names">Vilka sitter vid den här skärmen?</label><input id="names" required maxlength="80" placeholder="Namn, Namn" value="${esc((last.names || []).join(', '))}" autocomplete="off">
+    ${crew(last.names || [])}
     <p class="hint">Flera skärmar i samma rum? Ange samma plats, så sköter appen ljudet utan rundgång.</p>
     <button class="btn big">Gå in</button>${c ? '<button type="button" class="btn ghost" id="ascam">Använd som brädeskamera</button>' : ''}<button type="button" class="link" id="cancel">Avbryt</button></form>`;
-  $$('.chip').forEach(b => b.onclick = () => { $('#place').value = b.dataset.p; });
+  bindCrew(); $$('.chip').forEach(b => b.onclick = () => { $('#place').value = b.dataset.p; });
   const stop = () => { stream?.getTracks().forEach(t => t.stop()); stream = null; };
   $('#cancel').onclick = () => { params.delete('bord'); history.replaceState(null, '', location.pathname); stop(); hall(); };
   const ready = getMedia().then(s => { stream = s; const v = $('#pv'); if (!v) return; if (s?.getVideoTracks().length) { v.srcObject = s; v.play().catch(() => {}); $('#pvtxt').hidden = s.getAudioTracks().length > 0; $('#pvtxt').textContent = 'Mikrofonen kom inte igång. Tillåt den i webbläsaren och ladda om.'; } else $('#pvtxt').textContent = 'Ingen kamera. Tillåt kamera och mikrofon i webbläsaren.'; });
   if (c) $('#ascam').onclick = async () => { const place = $('#place').value.trim(); if (!place) { $('#place').focus(); return toast('Skriv först var ni är.'); } unlock(); await ready; stop(); sit(c, [], place, 'kamera'); };
-  $('#sit').onsubmit = async e => { e.preventDefault(); unlock(); const names = $('#names').value.split(/,|&| och /).map(s => s.trim()).filter(Boolean), place = $('#place').value.trim(); if (!names.length || !place) return; if (e.submitter) e.submitter.disabled = true; await ready; sit(c, names, place); };
+  $('#sit').onsubmit = async e => { e.preventDefault(); unlock(); const names = crewNames(), place = $('#place').value.trim(); if (!names.length || !place) return; if (e.submitter) e.submitter.disabled = true; await ready; sit(c, names, place); };
 }
 
 /* ================= Connection ================= */
@@ -76,7 +86,7 @@ function connect() {
   w.onopen = () => tx({ t: 'hello', create: !code, code, ...ident, ...seatInfo });
   w.onmessage = e => {
     if (w !== ws) return; const m = JSON.parse(e.data);
-    if (m.t === 'welcome') { code = m.code; mesh.ice = m.ice; retry = 0; document.body.classList.remove('offline'); store.set('seat' + slot, { code, ...seatInfo }); const u = new URL(location.href); u.searchParams.set('bord', code); history.replaceState(null, '', u); $('#hall').hidden = true; $('#room').hidden = false; bar(); }
+    if (m.t === 'welcome') { code = m.code; mesh.ice = m.ice; retry = 0; document.body.classList.remove('offline'); store.set('seat' + slot, { code, ...seatInfo }); const u = new URL(location.href); u.searchParams.set('bord', code); history.replaceState(null, '', u); $('#hall').hidden = true; $('#hall').innerHTML = ''; $('#room').hidden = false; bar(); }
     else if (m.t === 'state') { S = m.s; skew = S.now - Date.now(); render(); } else if (m.t === 'ev') events(m.ev, m.by); else if (m.t === 'sig') mesh.signal(m.from, m.d);
     else if (m.t === 'snap') snap(m.to); else if (m.t === 'read') reading(m);
     else if (m.t === 'eph') {  } else if (m.t === 'err') toast(m.msg); else if (m.t === 'fatal') leave(m.msg);
@@ -114,7 +124,7 @@ document.addEventListener('click', () => inRoom() && wake(), true);
 
 /* ================= State helpers ================= */
 const G = () => S?.game, me = () => S.devices[ident.id], team = id => S.teams.find(t => t.id === id), is = id => S.mine.includes(id), col = t => TEAM[t.color];
-const alone = () => Object.values(S.devices).filter(d => d.online && d.role !== 'kamera').length < 2, steps = n => `${Math.abs(n)} steg`, who = id => S?.devices[id]?.names.join(' & ') || 'Någon';
+const alone = () => Object.values(S.devices).filter(d => d.online && d.role !== 'kamera').length < 2, steps = n => `${Math.abs(n)} steg`, who = id => and(S?.devices[id]?.names || []) || 'Någon';
 const nm = t => `<b class="nm" style="--team:${col(t)}">${esc(t.name)}</b>`, cams = () => Object.values(S.devices).filter(d => d.role === 'kamera' && d.online && d.place !== me().place);
 const B = (a, t, c = '') => `<button class="btn ${c}" data-do="${esc(JSON.stringify(a))}">${t}</button>`;
 
@@ -137,8 +147,9 @@ function stage() {
   const paint = (id, d, src, state) => {
     let f = $(`[data-dev="${id}"]`, box); if (!f) { f = document.createElement('figure'); f.className = 'face'; f.dataset.dev = id; f.innerHTML = '<video autoplay playsinline></video><i class="nocam"></i><span class="tag"></span><figcaption></figcaption>'; $('video', f).muted = true; box.append(f); }
     setVid($('video', f), src); const ts = S.teams.filter(t => t.members.some(k => d.names.some(n => k === d.place + '|' + n.toLowerCase()))), lead = ts.find(t => t.id === T?.team) || ts[0];
-    f.style.setProperty('--team', lead ? col(lead) : '#8fa6b5'); f.classList.toggle('turn', !!T && ts.some(t => t.id === T.team)); f.classList.toggle('dark', !src?.getVideoTracks().length || (id === 'me' && !ui.cam)); put($('.nocam', f), esc(d.names.map(n => n[0]).join(''))); put($('figcaption', f), `<b>${esc(d.names.join(' & '))}</b><span>${esc(d.place)}</span>`);
-    const tag = !d.online ? 'Borta' : S.whisper[d.place] ? 'Överlägger' : T?.challenges.some(c => ts.some(t => t.id === c.team)) ? 'Utmanar' : state && state !== 'connected' ? 'Kopplar upp…' : ''; put($('.tag', f), tag); $('.tag', f).hidden = !tag; return f;
+    f.style.setProperty('--team', lead ? col(lead) : '#8fa6b5'); f.classList.toggle('turn', !!T && ts.some(t => t.id === T.team)); f.classList.toggle('dark', !src?.getVideoTracks().length || (id === 'me' && !ui.cam)); put($('.nocam', f), esc(d.names.map(n => n[0]).join(''))); put($('figcaption', f), `<b>${esc(and(d.names))}</b><span>${esc(d.place)}</span>`);
+    const dares = T ? T.challenges.filter(c => ts.some(t => t.id === c.team)).map(c => esc(team(c.team).name)) : [];
+    const tag = !d.online ? 'Borta' : S.whisper[d.place] ? 'Överlägger' : dares.length ? `${dares.join(' & ')} utmanar` : state && state !== 'connected' ? 'Kopplar upp…' : ''; put($('.tag', f), tag); $('.tag', f).hidden = !tag; return f;
   };
   $$('.face', box).forEach(f => { if (f.dataset.dev !== 'me' && !far.some(d => d.id === f.dataset.dev)) f.remove(); });
   for (const d of far) { const p = mesh.peers.get(d.id); const v = $('video', paint(d.id, d, p?.stream, p?.state || 'new')), quiet = !(here && d.place !== m.place && S.audio[d.place] === d.id); if (v.muted !== quiet) { v.muted = quiet; if (v.srcObject && v.paused) start(v); } }
@@ -183,8 +194,8 @@ function prompt() {
     const T = g.turn, t = T && team(T.team), tile = T && t.slots[T.slot];
     if (tile && ['card', 'question', 'counter', 'judge'].includes(g.phase)) plate = `<div class="plate" style="--team:${col(t)}"><em>${T.slot + 1}</em><h2>${esc(tile.cat)}</h2>${catIcon(tile.cat)}${T.challenges.map(c => `<span class="laid ${c.verdict === false ? 'lost' : ''}" title="${esc(team(c.team).name)} utmanar">${blast(col(team(c.team)))}</span>`).join('')}</div>`;
     if (g.phase === 'place') {
-      const mine = S.mine.map(team), left = mine.filter(t => !t.ready), short = S.teams.filter(t => !t.ready && t.hand.length + t.slots.filter(Boolean).length < 4);
-      txt = s.tiles === 'pase' && short.length ? `Runda ${g.round}. ${S.vision ? 'Dra fyra kategorier var, lägg dem på plats 1–4 och fota.' : 'Dra fyra kategorier var och tryck på dem här.'}` : left.length ? `Runda ${g.round}. Lägg brickorna: starkaste ämnet på fyran.` : `Väntar på ${S.teams.filter(t => !t.ready).map(nm).join(' och ')}.`;
+      const mine = S.mine.map(team), left = mine.filter(t => !t.ready), short = S.teams.filter(t => !t.ready && t.hand.length + t.slots.filter(Boolean).length < g.per);
+      txt = s.tiles === 'pase' && short.length ? `Runda ${g.round}. ${S.vision ? `Dra ${word(g.per).toLowerCase()} kategorier var, lägg dem på plats 1–${g.per} och fota.` : `Dra ${word(g.per).toLowerCase()} ${g.per > 1 ? 'kategorier' : 'kategori'} var och tryck på dem här.`}` : left.length ? `Runda ${g.round}. Lägg brickorna: starkaste ämnet på högsta platsen.` : `Väntar på ${S.teams.filter(t => !t.ready).map(nm).join(' och ')}.`;
       btn = (S.vision && anyCam() && s.tiles === 'pase' && S.teams.some(t => !t.ready) ? `<button class="btn ghost" data-read>${icon('sparkles')}Läs av hela bordet</button>` : '') + mine.map(t => t.ready ? B({ t: 'ready', team: t.id, on: false }, many ? `Ändra ${esc(t.name)}` : 'Ändra', 'ghost') : t.slots.every(Boolean) ? B({ t: 'ready', team: t.id, on: true }, many ? `${esc(t.name)} klar` : 'Klart') : '').join('');
     } else if (g.phase === 'swap') {
       const left = S.mine.map(team).filter(t => !t.swapped);
@@ -194,7 +205,7 @@ function prompt() {
     } else if (g.phase === 'card') {
       if (ui.swap) { txt = ui.swap.tiles.length ? 'Välj brickan hos det andra laget.' : 'Välj den första brickan som ska byta plats.'; btn = '<button class="btn ghost" data-ui="noswap">Avbryt bytet</button>'; }
       else {
-        txt = `${nm(t)} står på tur. Den som vill utmana gör det innan frågan läses.`; btn = B({ t: 'read' }, 'Läs frågan');
+        txt = `${nm(t)} står på tur. En utmaning nu ger ${s.early} poäng, efter frågan ${s.late}.`; btn = B({ t: 'read' }, 'Läs frågan');
         for (const id of S.mine) { const x = team(id), n = many ? `${esc(x.name)}: ` : ''; if (id !== T.team && (x.challenges || T.challenges.some(c => c.team === id))) btn += B({ t: 'challenge', team: id }, T.challenges.some(c => c.team === id) ? `${n}Ångra utmaning` : `${blast()}${n}Utmana +${s.early}`, T.challenges.some(c => c.team === id) ? 'ghost' : 'dare'); if (id === T.team && (x.write || T.write)) btn += B({ t: 'write' }, T.write ? `${n}Ångra skriv` : `${n}Alla skriver (±${s.bonus})`, 'ghost'); }
       }
     } else if (g.phase === 'question') {
@@ -210,28 +221,30 @@ function prompt() {
   }
   put($('#prompt'), `${plate}<p>${txt}</p><div class="acts">${btn}${g && S.canUndo ? `<button class="undo" data-do='{"t":"undo"}'>${icon('undo-2')}Ångra</button>` : ''}</div>${s.timer && g?.phase === 'question' ? '<div class="timer"><i></i></div>' : ''}`);
 }
+const word = n => ['', 'En', 'Två', 'Tre', 'Fyra'][n] || n;
 function lobby() {
   const s = S.settings, seg = (k, o) => `<div class="seg">${o.map(([v, t]) => `<button data-set="${k}" data-v="${v}" aria-checked="${String(s[k]) === String(v)}">${t}</button>`).join('')}</div>`, num = (k, t) => `<label class="num">${t}<input type="number" inputmode="numeric" data-num="${k}" value="${s[k]}" min="0" max="99"></label>`;
-  put($('#content'), `${me().role ? '' : `<div class="qr"><img src="/api/qr/${esc(code)}" alt="QR-kod till rummet" width="132" height="132"><p><b>Ta fram telefonerna</b>Skanna koden och välj ditt namn. Då får du dina egna kategorier och knappar i handen.</p></div>`}<div class="teams">${S.teams.map(t => `<button class="pickteam" data-color="${t.id}" style="--team:${col(t)}"><i></i><b>${esc(t.name)}</b><span>${COLOR_NAME[t.color]}. Tryck för att byta färg.</span>${S.wins[t.name] ? `<span>Vunna: ${S.wins[t.name]}</span>` : ''}</button>`).join('')}</div>
-    <div class="opts"><div><h3>Spelare</h3>${seg('form', [['person', 'Var och en för sig'], ['plats', 'Lag per plats'], ['blandat', 'Blandade lag']])}</div><div><h3>Kategoribrickor</h3>${seg('tiles', [['pase', 'Vi drar ur påsen'], ['app', 'Appen drar']])}</div></div>
+  put($('#content'), `${me().role ? '' : `<div class="qr"><img src="/api/qr/${esc(code)}" alt="QR-kod till rummet" width="132" height="132"><p><b>Ta fram telefonerna</b>Skanna koden och välj ditt namn. Då får du dina egna kategorier och knappar i handen.</p></div>`}<div class="headcount"><h2>${S.teams.reduce((n, t) => n + t.size, 0)} spelare</h2>${me().role ? '' : `<button class="btn ghost small" id="editcrew">Ändra antal hos oss</button>`}</div><div class="teams">${S.teams.map(t => `<button class="pickteam" data-color="${t.id}" style="--team:${col(t)}"><i></i><b>${esc(t.name)}</b><span>${COLOR_NAME[t.color]}. Tryck för att byta färg.</span>${S.wins[t.name] ? `<span>Vunna: ${S.wins[t.name]}</span>` : ''}</button>`).join('')}</div>
+    <div class="opts"><div><h3>Spelare</h3>${seg('form', [['person', 'Var och en för sig'], ['plats', 'Lag per plats'], ['blandat', 'Blandade lag']])}</div><div><h3>Kategoribrickor</h3>${seg('tiles', [['pase', 'Vi drar ur påsen'], ['app', 'Appen drar']])}</div>${S.teams.length * 4 > S.cats.length ? `<div><h3>Brickor var</h3>${seg('per', [[0, `${word(Math.max(1, Math.floor(S.cats.length / S.teams.length)))}, så att de räcker`], [4, 'Fyra ändå']])}</div>` : ''}</div>
     ${B({ t: 'start' }, 'Börja spela', 'big')}
     <details ${ui.more ? 'open' : ''}><summary>Regler, poäng och kategorier</summary><div class="nums">${num('goal', 'Steg till mål')}${num('challenges', 'Utmaningar per lag')}${num('early', 'Utmaning före frågan, rätt')}${num('late', 'Utmaning efter frågan, rätt')}${num('loss', 'Utmaning, fel (minus)')}${num('bonus', 'Skriv: alla rätt (plus), annars minus')}${num('stretch', 'Rutor på upploppet')}</div><h3>Utmaningar och byten</h3>${seg('refill', [[1, 'Nya varje runda'], [0, 'Räcker hela partiet']])}<h3>Kategorier (${S.cats.length})</h3><textarea id="cats" rows="4">${esc(s.cats)}</textarea></details>`);
+  if ($('#editcrew')) $('#editcrew').onclick = editCrew;
   $('#content details').ontoggle = e => { ui.more = e.target.open; }; const b = $('#content .big'); b.disabled = S.teams.length < 2;
 }
 function teams() {
   const g = G(), T = g.turn, s = S.settings, list = [...S.teams].sort((a, b) => is(b.id) - is(a.id)), now = ['card', 'question', 'counter', 'judge'].includes(g.phase);
   const tile = (t, b, i) => { const sel = ui.sel === b.id, pick = ui.swap && i >= 0 && (ui.swap.tiles.length ? t.id !== ui.swap.team : t.id === ui.swap.team); return `<button class="tile ${sel ? 'sel' : ''} ${pick ? 'pick' : ''} ${ui.swap?.tiles.some(x => x.id === b.id) ? 'sel' : ''}" data-tile="${b.id}" ${pick || (g.phase === 'place' && is(t.id) && !t.ready) || ui.swap?.tiles.some(x => x.id === b.id) ? '' : 'disabled'}>${catIcon(b.cat)}<span>${esc(b.cat)}</span></button>`; };
   put($('#content'), `<div class="teams">${list.map(t => {
-    const have = [...t.hand, ...t.slots.filter(Boolean)], own = is(t.id), drawing = g.phase === 'place' && s.tiles === 'pase' && !t.ready && have.length < 4;
+    const have = [...t.hand, ...t.slots.filter(Boolean)], own = is(t.id), drawing = g.phase === 'place' && s.tiles === 'pase' && !t.ready && have.length < g.per;
     return `<article class="team ${own ? 'own' : ''} ${now && T.team === t.id ? 'turn' : ''}" data-team="${t.id}" style="--team:${col(t)}"><header><i></i><b>${esc(t.name)}</b><span class="pos">${t.pos} av ${g.goal}</span></header><div class="track" style="--last:${s.stretch / g.goal * 100}%"><i style="width:${t.pos / g.goal * 100}%"></i></div>
-      <ol>${[3, 2, 1, 0].map(i => { const b = t.slots[i]; return `<li class="${now && T.team === t.id && T.slot === i ? 'now' : ''} ${t.done[i] || ''}" data-slot="${i}"><em>${i + 1}</em>${b ? tile(t, b, i) : own && ui.sel && !t.ready ? '<button class="here">Lägg här</button>' : '<span class="none">Tom</span>'}${t.done[i] ? icon(t.done[i] === 'ratt' ? 'check' : 'x') : ''}</li>`; }).join('')}</ol>
-      ${t.hand.length ? `<div class="hand">${t.hand.map(b => tile(t, b, -1)).join('')}</div>` : ''}${drawing && own && S.vision ? `<button class="btn small" data-photo="${t.id}">${icon('camera')}Fota ${t.size === 1 ? 'min' : 'vår'} bricka</button>` : ''}${drawing && canMove(t.id) || drawing && !S.teams.some(x => is(x.id) && x.hand.length + x.slots.filter(Boolean).length < 4) ? `<button class="btn ghost small" data-bag="${t.id}">Välj för hand (${have.length} av 4)</button>` : ''}
+      <ol>${t.slots.map((_, i) => i).reverse().map(i => { const b = t.slots[i]; return `<li class="${now && T.team === t.id && T.slot === i ? 'now' : ''} ${t.done[i] || ''}" data-slot="${i}"><em>${i + 1}</em>${b ? tile(t, b, i) : own && ui.sel && !t.ready ? '<button class="here">Lägg här</button>' : '<span class="none">Tom</span>'}${t.done[i] ? icon(t.done[i] === 'ratt' ? 'check' : 'x') : ''}</li>`; }).join('')}</ol>
+      ${t.hand.length ? `<div class="hand">${t.hand.map(b => tile(t, b, -1)).join('')}</div>` : ''}${drawing && own && S.vision ? `<button class="btn small" data-photo="${t.id}">${icon('camera')}Fota ${t.size === 1 ? 'min' : 'vår'} bricka</button>` : ''}${drawing && canMove(t.id) || drawing && !S.teams.some(x => is(x.id) && x.hand.length + x.slots.filter(Boolean).length < g.per) ? `<button class="btn ghost small" data-bag="${t.id}">Välj för hand (${have.length} av ${g.per})</button>` : ''}
       <footer>${g.phase === 'place' ? (t.ready ? 'Klar' : 'Lägger brickor') : g.phase === 'swap' ? (t.swapped ? 'Klar' : 'Får byta en bricka') : `Utmana ${t.challenges}${t.size > 1 ? `, skriv ${t.write}` : ''}`}</footer></article>`; }).join('')}</div>`);
 }
 function bag(id) {
   const t = team(id); if (!t || G()?.phase !== 'place') return $('#dlg').close(); const have = [...t.hand, ...t.slots.filter(Boolean)].map(b => b.cat), other = S.teams.filter(x => x !== t).flatMap(x => [...x.hand, ...x.slots.filter(Boolean)].map(b => b.cat));
-  if (have.length >= 4) { $('#dlg').close(); return; }
-  open(`<h2>Brickor till ${esc(t.name)}</h2><p>Tryck på de fyra som drogs ur påsen. ${have.length} av 4 valda.</p><div class="bag">${S.cats.map(c => `<button data-cat="${esc(c)}" aria-pressed="${have.includes(c)}" class="${other.includes(c) ? 'gone' : ''}">${catIcon(c)}${esc(c)}</button>`).join('')}</div>`, id);
+  if (have.length >= G().per) { $('#dlg').close(); return; }
+  open(`<h2>Brickor till ${esc(t.name)}</h2><p>Tryck på dem som drogs ur påsen. ${have.length} av ${G().per} valda.</p><div class="bag">${S.cats.map(c => `<button data-cat="${esc(c)}" aria-pressed="${have.includes(c)}" class="${other.includes(c) ? 'gone' : ''}">${catIcon(c)}${esc(c)}</button>`).join('')}</div>`, id);
   $$('[data-cat]').forEach(b => b.onclick = () => act({ t: 'draw', team: id, cat: b.dataset.cat }));
 }
 
@@ -259,10 +272,10 @@ function readTiles() {
   $('#rfile input').onchange = async e => { const f = e.target.files[0]; if (!f || shot) return; shot = true; ui.photo = null; sendFile(f); };
 }
 function reading(m) {
-  clearTimeout(ui.slow); if (G()?.phase !== 'place') return; const mine = ui.photo; ui.photo = null;
+  clearTimeout(ui.slow); if (G()?.phase !== 'place') return; const mine = ui.photo; ui.photo = null; m.boards?.forEach(b => { b.cats = b.cats.slice(0, G().per); });
   if (mine && !m.error && m.boards?.length) {                    // one player's own photo: the fullest board in the picture is theirs
     const b = [...m.boards].sort((x, y) => y.cats.filter(Boolean).length - x.cats.filter(Boolean).length)[0], n = b.cats.filter(Boolean).length;
-    if (n === 4) { $('#dlg').close(); act({ t: 'lay', team: mine, cats: b.cats }); return toast('Utlagt. Stämmer det? Tryck på Klart.'); }
+    if (n === G().per) { $('#dlg').close(); act({ t: 'lay', team: mine, cats: b.cats }); return toast('Utlagt. Stämmer det? Tryck på Klart.'); }
     if (n) { ui.read = [{ ...b, team: mine }]; return review(); } m = { error: 'Jag kunde inte läsa några kategorier. Fota rakt ovanifrån, närmare och utan blänk.' };
   }
   if (m.error || !m.boards?.length) { open(`<h2>Det gick inte</h2><p>${esc(m.error || 'Jag hittade inga spelarbrickor i bilden. Fota rakt ovanifrån, närmare och utan blänk.')}</p><button class="btn" ${mine ? `data-photo="${mine}"` : 'data-read'}>Försök igen</button>`); return; }
@@ -272,7 +285,7 @@ function reading(m) {
 }
 function review() {
   open(`<h2>Stämmer det här?</h2><p>Kontrollera mot brickorna på bordet. Ändra det som är fel.</p>${ui.read.map((r, k) => `<section class="read"><header><select data-rt="${k}" aria-label="Lag">${S.teams.filter(t => !t.ready).map(t => `<option value="${t.id}" ${t.id === r.team ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select>${r.guess ? '<span>Lagfärgen syntes inte, kontrollera laget.</span>' : ''}</header>
-    ${[3, 2, 1, 0].map(i => `<label class="${r.cats[i] ? '' : 'miss'}"><em>${i + 1}</em>${r.cats[i] ? catIcon(r.cats[i]) : icon('x')}<select data-rc="${k}.${i}"><option value="">${r.unclear?.[i] ? 'Gick inte att läsa' : 'Tom'}</option>${S.cats.map(c => `<option ${c === r.cats[i] ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>`).join('')}
+    ${r.cats.map((_, i) => i).reverse().map(i => `<label class="${r.cats[i] ? '' : 'miss'}"><em>${i + 1}</em>${r.cats[i] ? catIcon(r.cats[i]) : icon('x')}<select data-rc="${k}.${i}"><option value="">${r.unclear?.[i] ? 'Gick inte att läsa' : 'Tom'}</option>${S.cats.map(c => `<option ${c === r.cats[i] ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>`).join('')}
     <button class="btn" data-lay="${k}" ${new Set(r.cats.filter(Boolean)).size < r.cats.filter(Boolean).length ? 'disabled' : ''}>Det stämmer</button></section>`).join('')}`);
 }
 
@@ -289,7 +302,9 @@ const sound = k => { if (S && S.audio[me()?.place] === ident.id) play(k); };
 let tt; function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 4200); }
 function events(list, by) {
   if ($('#dlg').open && $('#dlg').bag) bag($('#dlg').bag);
-  for (const e of list) { sound(e.k); const t = e.team && team(e.team); if (e.k === 'challenge') boom(t, e.early); if (e.k === 'swap') toast(`${t.name} byter ${e.cats[0]} mot ${e.cats[1]}. `); if (e.k === 'write' && by !== ident.id) toast(`${t.name} skriver sina svar.`); if (e.k === 'undo' && by !== ident.id) toast(`${who(by)} ångrade senaste draget.`); if (e.k === 'sit' && S?.devices[by] && !S.devices[by].role) toast(`${who(by)} är här.`); }
+  // Only the device that owns the sound at each place plays cues: a phone beside the laptop would be heard twice at the other end.
+  const loud = S?.audio[me()?.place] === ident.id;
+  for (const e of list) { if (loud) sound(e.k); else if (e.k === 'challenge') navigator.vibrate?.([60, 40, 160]); const t = e.team && team(e.team); if (e.k === 'challenge') boom(t, e.early); if (e.k === 'swap') toast(`${t.name} byter ${e.cats[0]} mot ${e.cats[1]}. `); if (e.k === 'write' && by !== ident.id) toast(`${t.name} skriver sina svar.`); if (e.k === 'undo' && by !== ident.id) toast(`${who(by)} ångrade senaste draget.`); if (e.k === 'sit' && S?.devices[by] && !S.devices[by].role) toast(`${who(by)} är här.`); }
 }
 document.addEventListener('click', e => {
   const q = s => e.target.closest(s); let x;
