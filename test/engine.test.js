@@ -23,7 +23,8 @@ test('swap: before the round, once per team, one of your own against another tea
   assert.throws(() => apply(r, 'a', { t: 'swap', team: p.id, tiles: [y.id, x.id] }), /redan/); apply(r, 'b', { t: 'undo' }); assert.equal(T(r, p.id).slots[3].cat, x.cat); apply(r, 'a', { t: 'keep', team: p.id }); assert.equal(r.game.phase, 'swap'); apply(r, 'b', { t: 'keep', team: q.id }); assert.equal(r.game.phase, 'card'); });
 test('home stretch: a right answer is one step, for the asked team and for challengers', () => {
   const { r, id, o, a, b } = begin({}, 15); r.game.turn.slot = 3; apply(r, a, { t: 'read' }); apply(r, a, { t: 'answered' }); apply(r, b, { t: 'judge', ok: true }); assert.deepEqual(r.game.turn.moves, [{ team: id, steps: 1, stretch: true }]);
-  const n = begin({}, 14); n.r.game.turn.slot = 3; apply(n.r, n.a, { t: 'read' }); apply(n.r, n.a, { t: 'answered' }); apply(n.r, n.b, { t: 'judge', ok: true }); assert.equal(n.r.game.turn.moves[0].steps, 4);
+  const n = begin({}, 14); n.r.game.turn.slot = 3; apply(n.r, n.a, { t: 'read' }); apply(n.r, n.a, { t: 'answered' }); apply(n.r, n.b, { t: 'judge', ok: true }); assert.equal(n.r.game.turn.moves[0].steps, 1);
+  const e = begin({}, 14); apply(e.r, e.b, { t: 'challenge', team: e.o }); apply(e.r, e.a, { t: 'read' }); apply(e.r, e.a, { t: 'answered' }); apply(e.r, e.a, { t: 'flip' }); apply(e.r, e.b, { t: 'judge', ok: false }); apply(e.r, e.a, { t: 'judge', ok: true }); assert.equal(e.r.game.turn.moves[0].steps, 1);
   const c = begin({}, 16); apply(c.r, c.b, { t: 'challenge', team: c.o }); apply(c.r, c.a, { t: 'read' }); apply(c.r, c.a, { t: 'answered' }); apply(c.r, c.a, { t: 'flip' }); apply(c.r, c.b, { t: 'judge', ok: false }); apply(c.r, c.a, { t: 'judge', ok: true }); assert.equal(c.r.game.turn.moves[0].steps, 1); });
 test('several challengers: the first who is right takes the points, the next only if the first was wrong', () => {
   for (const [first, want] of [[true, [[0, 3]]], [false, [[0, -1], [1, 3]]]]) { const r = table({ form: 'person' }); apply(r, 'a', { t: 'start' }); lay(r); r.game.teams.forEach(t => t.pos = 8); const act = r.game.turn.team, ch = r.game.teams.filter(t => t.id !== act).slice(0, 2).map(t => t.id);
@@ -46,4 +47,8 @@ test('300 random evenings end legally', () => {
 test('a phone as hand control: same person, never sound, may play', () => {
   const r = table({ form: 'person' }); seat(r, 'h', ['Kerstin'], 'Stockholm', 'hand'); assert.equal(deriveTeams(r).length, 4); assert.equal(controls(r, 'h').length, 1); assert.throws(() => apply(r, 'h', { t: 'audio' }), RuleError);
   r.devices.a.online = false; fixAudio(r); assert.equal(r.audio.Stockholm, undefined); r.devices.a.online = true; fixAudio(r); assert.equal(r.audio.Stockholm, 'a');
+});
+
+test('home stretch: a piece on its way in stops on the first square', () => {
+  for (const [pos, slot, want] of [[14, 3, 1], [12, 3, 3], [11, 3, 4], [10, 3, 4], [14, 0, 1]]) { const { r, id, a, b } = begin({}, pos); r.game.turn.slot = slot; apply(r, a, { t: 'read' }); apply(r, a, { t: 'answered' }); apply(r, b, { t: 'judge', ok: true }); assert.deepEqual(r.game.turn.moves, [{ team: id, steps: want, stretch: want !== slot + 1 }], `från ${pos}`); }
 });
