@@ -32,7 +32,8 @@ export class Mesh {
       const t = this.stream?.getTracks().find(t => t.kind === kind);
       if (t && !this.deaf?.(id)) pc.addTrack(t, this.stream); else if (p.caller) pc.addTransceiver(kind, { direction: 'recvonly' });
     }
-    pc.ontrack = e => { if (!p.stream.getTracks().includes(e.track)) p.stream.addTrack(e.track); this.onChange(id); };
+    pc.ontrack = e => { if (!p.stream.getTracks().includes(e.track)) p.stream = new MediaStream([...p.stream.getTracks(), e.track]); this.onChange(id);   // a new object: iOS ignores sound added to a stream that is already playing
+    };
     pc.onicecandidate = e => { if (e.candidate) this.send(id, { sid: this.sid, c: e.candidate }); };
     pc.onconnectionstatechange = () => { p.state = pc.connectionState; if (p.state === 'connected') this.limit(p); this.watch(id, p); this.onChange(id); };
     if (p.caller) this.call(id, p); else this.send(id, { sid: this.sid, hi: 1 });

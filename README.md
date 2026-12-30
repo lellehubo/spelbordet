@@ -1,7 +1,7 @@
 # Spelkväll
 
 Hjälper er att spela **ert eget fysiska frågespel** över videolänk. Appen innehåller inga frågor och inget bräde: de ligger på ert bord.
-Den ger bild och ljud, visar brädet live och håller ordning på brickor, turer, utmaningar och poäng. Version 3.4.1, 2026-12-29.
+Den ger bild och ljud, visar brädet live och håller ordning på brickor, turer, utmaningar och poäng. Version 3.4.2, 2026-12-29.
 
 Arkiv i samma repo: grenen `honshjarnor` (Hönshjärnor, eget knasigt frågespel) och `main` (första Spelbordet).
 
@@ -31,3 +31,7 @@ Miljövariabler: `PORT`, `TURN_PORT`, `TURN_SECRET`, `TURN_PUBLIC`, `DATA_DIR`. 
 Rekommenderat: en laptop eller skärm per plats (kamera, mikrofon, högtalare) och en telefon per spelare som handkontroll. Telefonen ansluter via QR-koden i lobbyn, väljer namn och har varken bild eller ljud. Försvinner telefonen tar laptopen tillbaka knapparna. Bara telefoner fungerar också, då syns alla fyra i ett rutnät.
 
 Test: `node test/hander.mjs [url]` (laptop plus telefoner) och `node test/telefoner.mjs [url]` (fyra telefoner).
+
+## iPhone
+
+`node test/iphone.mjs [url]` spelar från fyra telefoner i Safaris motor och provar avbrott (låst telefon, död kamera, tappad anslutning) i Chromium. Riktig kamera, högtalare och telefonsamtal på iPhone går bara att prova på en iPhone.

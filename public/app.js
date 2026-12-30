@@ -58,7 +58,7 @@ function sitForm(c, places) {
   $$('.chip').forEach(b => b.onclick = () => { $('#place').value = b.dataset.p; });
   const stop = () => { stream?.getTracks().forEach(t => t.stop()); stream = null; };
   $('#cancel').onclick = () => { params.delete('bord'); history.replaceState(null, '', location.pathname); stop(); hall(); };
-  const ready = getMedia().then(s => { stream = s; const v = $('#pv'); if (!v) return; if (s?.getVideoTracks().length) { v.srcObject = s; $('#pvtxt').hidden = true; } else $('#pvtxt').textContent = 'Ingen kamera. Tillåt kamera och mikrofon i webbläsaren.'; });
+  const ready = getMedia().then(s => { stream = s; const v = $('#pv'); if (!v) return; if (s?.getVideoTracks().length) { v.srcObject = s; v.play().catch(() => {}); $('#pvtxt').hidden = s.getAudioTracks().length > 0; $('#pvtxt').textContent = 'Mikrofonen kom inte igång. Tillåt den i webbläsaren och ladda om.'; } else $('#pvtxt').textContent = 'Ingen kamera. Tillåt kamera och mikrofon i webbläsaren.'; });
   if (c) $('#ascam').onclick = async () => { const place = $('#place').value.trim(); if (!place) { $('#place').focus(); return toast('Skriv först var ni är.'); } unlock(); await ready; stop(); sit(c, [], place, 'kamera'); };
   $('#sit').onsubmit = async e => { e.preventDefault(); unlock(); const names = $('#names').value.split(/,|&| och /).map(s => s.trim()).filter(Boolean), place = $('#place').value.trim(); if (!names.length || !place) return; if (e.submitter) e.submitter.disabled = true; await ready; sit(c, names, place); };
 }
@@ -67,7 +67,7 @@ function sitForm(c, places) {
 async function sit(c, names, place, role) {
   code = c; seatInfo = { names, place, role }; quit = false; stream ||= await getMedia(null, null, role);
   mesh = new Mesh({ me: ident.id, send: (to, d) => tx({ t: 'sig', to, d }), onChange: () => S && render() });
-  mesh.stream = stream; mesh.board = role === 'kamera'; mesh.deaf = id => S?.devices[id]?.role === 'kamera'; connect(); awake();
+  guard(); mesh.stream = stream; mesh.board = role === 'kamera'; mesh.deaf = id => S?.devices[id]?.role === 'kamera'; connect(); awake();
 }
 const tx = o => { if (ws?.readyState === 1) { ws.send(JSON.stringify(o)); return true; } return false; };
 const act = a => { if (!tx({ t: 'act', a })) toast('Ingen kontakt just nu. Vi försöker igen.'); };
@@ -75,7 +75,7 @@ function connect() {
   const w = ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
   w.onopen = () => tx({ t: 'hello', create: !code, code, ...ident, ...seatInfo });
   w.onmessage = e => {
-    const m = JSON.parse(e.data);
+    if (w !== ws) return; const m = JSON.parse(e.data);
     if (m.t === 'welcome') { code = m.code; mesh.ice = m.ice; retry = 0; document.body.classList.remove('offline'); store.set('seat' + slot, { code, ...seatInfo }); const u = new URL(location.href); u.searchParams.set('bord', code); history.replaceState(null, '', u); $('#hall').hidden = true; $('#room').hidden = false; bar(); }
     else if (m.t === 'state') { S = m.s; skew = S.now - Date.now(); render(); } else if (m.t === 'ev') events(m.ev, m.by); else if (m.t === 'sig') mesh.signal(m.from, m.d);
     else if (m.t === 'snap') snap(m.to); else if (m.t === 'read') reading(m);
@@ -87,7 +87,30 @@ setInterval(() => tx({ t: 'ping' }), 20000);
 function leave(msg) { quit = true; for (const id of [...(mesh?.peers.keys() || [])]) mesh.drop(id); ws?.close(); stream?.getTracks().forEach(t => t.stop()); stream = S = seatInfo = null; for (const s of ['#faces', '#live', '#camself']) $(s).innerHTML = ''; $('#camself').hidden = $('#live').hidden = true; document.body.className = ''; ui.cams = 0; hall(msg); }
 const goOut = () => { quit = true; tx({ t: 'leave' }); store.set('seat' + slot, null); params.delete('bord'); history.replaceState(null, '', location.pathname); setTimeout(leave, 80); };
 async function awake() { try { await navigator.wakeLock?.request('screen'); } catch {} }
-document.addEventListener('visibilitychange', () => { if (!document.hidden && code && !quit) awake(); });
+
+/* A phone that was locked, got a call or showed another app may come back with a dead socket, camera or microphone. */
+let hidAt = 0, renewing = false, tries = 0;
+const lost = t => t.readyState === 'ended' || t.muted;
+const inRoom = () => code && !quit && seatInfo;
+function guard() { for (const t of stream?.getTracks() || []) if (!t.guarded) { t.guarded = true; t.addEventListener('ended', () => stream?.getTracks().includes(t) && renew()); t.addEventListener('mute', () => setTimeout(() => stream?.getTracks().includes(t) && t.muted && renew(), 2500)); } }
+async function renew(force) {
+  if (renewing || !inRoom() || seatInfo.role === 'hand' || document.hidden || (!force && (tries >= 3 || (stream && !stream.getTracks().some(lost))))) return;
+  renewing = true; tries++; const id = k => stream?.getTracks().find(t => t.kind === k)?.getSettings().deviceId; const cam = id('video'), mic = id('audio');
+  stream?.getTracks().forEach(t => t.stop()); const n = await getMedia(cam, mic, seatInfo.role) || await getMedia(null, null, seatInfo.role); renewing = false;
+  if (!inRoom()) return n?.getTracks().forEach(t => t.stop());
+  if (n) { stream = n; guard(); await mesh.swap(n); if (S) render(); } else toast('Kameran och mikrofonen är avstängda. Tryck på mikrofonen för att försöka igen.');
+}
+function back() {
+  if (document.hidden) { hidAt = Date.now(); return; } if (!inRoom()) return;
+  awake(); wake(); tries = 0; if (ws.readyState !== 1 || (hidAt && Date.now() - hidAt > 4000)) { const old = ws; connect(); old.close(); } hidAt = 0;
+  setTimeout(renew, 1200);   // iOS often hands the tracks back by itself within a second
+}
+document.addEventListener('visibilitychange', back); addEventListener('pageshow', e => e.persisted && back()); addEventListener('online', back);
+/** Sound needs a touch on iOS, at the start and after every interruption. */
+let muzzled = false;
+const start = v => v.play().catch(e => { if (e.name === 'NotAllowedError' && !muzzled) { muzzled = true; toast('Tryck på skärmen för att få ljud.'); } });
+function wake() { unlock(); muzzled = false; $$('#faces video, #live video, #camself video').forEach(v => { if (v.srcObject && v.paused) start(v); }); }
+document.addEventListener('click', () => inRoom() && wake(), true);
 
 /* ================= State helpers ================= */
 const G = () => S?.game, me = () => S.devices[ident.id], team = id => S.teams.find(t => t.id === id), is = id => S.mine.includes(id), col = t => TEAM[t.color];
@@ -101,15 +124,15 @@ function bar() {
     <div class="tools"><button id="whisper" title="Stäng av ljudet från er medan ni överlägger">${icon('ear')}<span>Överlägg</span></button><button id="mic" aria-label="Mikrofon">${icon('mic')}</button><button id="cam" aria-label="Kamera">${icon('video')}</button><button id="menu" aria-label="Meny">${icon('menu')}</button></div>`;
   $$('[data-view]').forEach(b => b.onclick = () => { ui.view = b.dataset.view; render(); });
   $('#share').onclick = share; $('#menu').onclick = menu;
-  $('#whisper').onclick = () => act({ t: 'whisper', on: !S.whisper[me().place] }); $('#mic').onclick = () => { ui.mic = !ui.mic; render(); }; $('#cam').onclick = () => { ui.cam = !ui.cam; render(); };
+  $('#whisper').onclick = () => act({ t: 'whisper', on: !S.whisper[me().place] }); $('#mic').onclick = () => { if (!stream?.getAudioTracks().length) { ui.mic = true; tries = 0; return renew(true); } ui.mic = !ui.mic; render(); }; $('#cam').onclick = () => { ui.cam = !ui.cam; render(); };
 }
 async function share() { const url = `${location.origin}/?bord=${code}`; if (navigator.share && matchMedia('(pointer:coarse)').matches) try { return await navigator.share({ title: 'Spelkväll', text: `Kom in i rummet ${code}`, url }); } catch (e) { if (e.name === 'AbortError') return; } try { await navigator.clipboard.writeText(url); toast('Länken är kopierad.'); } catch { toast(url); } }
-const setVid = (v, src) => { if (v.srcObject !== (src || null)) { v.srcObject = src || null; if (src) v.play().catch(() => {}); } };
+const setVid = (v, src) => { if (v.srcObject !== (src || null)) { v.srcObject = src || null; if (src) start(v); } };
 
 function stage() {
   const m = me(), here = S.audio[m.place] === ident.id, hush = !!S.whisper[m.place];
   stream?.getAudioTracks().forEach(t => { t.enabled = here && ui.mic && !hush; }); stream?.getVideoTracks().forEach(t => { t.enabled = ui.cam; });
-  const flag = (id, on, a, b) => { const e = $(id), k = on ? a : b; if (e.k !== k) { e.k = k; $('.ic', e).outerHTML = icon(k); } e.classList.toggle('off', !on); }; flag('#mic', ui.mic && here, 'mic', 'mic-off'); flag('#cam', ui.cam && !!stream?.getVideoTracks().length, 'video', 'video-off'); $('#whisper').classList.toggle('on', hush); $('#whisper').setAttribute('aria-pressed', hush);
+  const flag = (id, on, a, b) => { const e = $(id), k = on ? a : b; if (e.k !== k) { e.k = k; $('.ic', e).outerHTML = icon(k); } e.classList.toggle('off', !on); }; flag('#mic', ui.mic && here && !!stream?.getAudioTracks().length, 'mic', 'mic-off'); flag('#cam', ui.cam && !!stream?.getVideoTracks().length, 'video', 'video-off'); $('#whisper').classList.toggle('on', hush); $('#whisper').setAttribute('aria-pressed', hush);
   const hand = m.role === 'hand', away = hand ? [] : Object.values(S.devices).filter(d => d.id !== ident.id && d.role !== 'hand' && (d.place !== m.place || !d.role)), far = away.filter(d => !d.role).sort((a, b) => a.place.localeCompare(b.place) || a.id.localeCompare(b.id)), box = $('#faces'), T = G()?.turn;
   const paint = (id, d, src, state) => {
     let f = $(`[data-dev="${id}"]`, box); if (!f) { f = document.createElement('figure'); f.className = 'face'; f.dataset.dev = id; f.innerHTML = '<video autoplay playsinline></video><i class="nocam"></i><span class="tag"></span><figcaption></figcaption>'; $('video', f).muted = true; box.append(f); }
@@ -118,7 +141,7 @@ function stage() {
     const tag = !d.online ? 'Borta' : S.whisper[d.place] ? 'Överlägger' : T?.challenges.some(c => ts.some(t => t.id === c.team)) ? 'Utmanar' : state && state !== 'connected' ? 'Kopplar upp…' : ''; put($('.tag', f), tag); $('.tag', f).hidden = !tag; return f;
   };
   $$('.face', box).forEach(f => { if (f.dataset.dev !== 'me' && !far.some(d => d.id === f.dataset.dev)) f.remove(); });
-  for (const d of far) { const p = mesh.peers.get(d.id); $('video', paint(d.id, d, p?.stream, p?.state || 'new')).muted = !(here && d.place !== m.place && S.audio[d.place] === d.id); }
+  for (const d of far) { const p = mesh.peers.get(d.id); const v = $('video', paint(d.id, d, p?.stream, p?.state || 'new')), quiet = !(here && d.place !== m.place && S.audio[d.place] === d.id); if (v.muted !== quiet) { v.muted = quiet; if (v.srcObject && v.paused) start(v); } }
   paint('me', m, stream).classList.add('self'); box.dataset.n = far.length;
   let e = $('.empty', box); if (!far.length && !e) { e = document.createElement('div'); e.className = 'empty'; e.innerHTML = '<p>Ingen på andra sidan ännu.</p><button class="btn">Bjud in</button>'; $('button', e).onclick = share; box.prepend(e); } else if (far.length) e?.remove();
   const c = cams(); if (c.length > ui.cams) { ui.view = 'bada'; toast(`Nu ser ni brädet i ${c[0].place}.`); } ui.cams = c.length; $('#views').hidden = !c.length;
@@ -301,7 +324,7 @@ async function menu() {
     <div class="row wrap end">${g ? '<button class="btn ghost" id="endg">Avsluta partiet</button>' : ''}<button class="btn no" id="lv">Lämna rummet</button></div>`);
   $('#mh').onclick = help; $('#ms').onclick = () => { d.close(); share(); }; $('#s1').onclick = $('#s0').onclick = e => { ui.sound = e.target.id === 's1'; setSound(ui.sound); store.set('sound', ui.sound); menu(); };
   $$('[data-set],.fix button,[data-do]', d).forEach(b => b.addEventListener('click', () => setTimeout(() => d.open && menu(), 180)));
-  $$('select', d).forEach(x => x.onchange = async () => { const v = $('[data-dev=videoinput]', d)?.value, a = $('[data-dev=audioinput]', d)?.value; stream?.getTracks().forEach(t => t.stop()); const n = await getMedia(v, a); if (n) { stream = n; await mesh.swap(n); render(); } });
+  $$('select', d).forEach(x => x.onchange = async () => { const v = $('[data-dev=videoinput]', d)?.value, a = $('[data-dev=audioinput]', d)?.value; stream?.getTracks().forEach(t => t.stop()); const n = await getMedia(v, a); if (n) { stream = n; guard(); await mesh.swap(n); render(); } });
   if ($('#endg')) $('#endg').onclick = e => { if (e.target.sure) { act({ t: 'end' }); d.close(); } else { e.target.sure = 1; e.target.textContent = 'Tryck igen för att avsluta'; } }; $('#lv').onclick = () => { d.close(); goOut(); };
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => {});

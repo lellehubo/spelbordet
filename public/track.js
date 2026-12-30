@@ -23,7 +23,7 @@ export function drawTrack(el, d) {
   const art = el.querySelector('.art'); if (art.h !== html) { art.h = html; art.innerHTML = html; }
   const z = el.querySelector('.zoom'); if (z.big !== d.big) { z.big = d.big; z.innerHTML = d.big ? icon('x') : icon('expand'); z.setAttribute('aria-label', d.big ? 'Stäng helskärm' : 'Visa brädet i helskärm'); } z.onclick = e => { e.stopPropagation(); d.onToggle(); }; art.onclick = d.big ? null : d.onToggle; art.style.cssText = 'position:absolute;inset:0;cursor:' + (d.big ? 'default' : 'zoom-in');
   const leg = el.querySelector('.legend'), men = el.querySelector('.men'); leg.replaceChildren(...d.teams.map(t => { const s = document.createElement('span'), i = document.createElement('i'); s.style.setProperty('--team', t.color); const e = document.createElement('em'), b = document.createElement('b'); e.textContent = t.name; b.textContent = t.pos; s.append(i, e, b); return s; }));
-  leg.style.cssText = L.beside ? `left:${L.box + 14}px;right:${L.box > 175 ? 12 : 44}px;top:0;bottom:0` : `left:${c - L.a * .34}px;width:${L.a * .68}px;top:${cy - L.a * .3}px;height:${L.a * .56}px`; leg.classList.toggle('beside', L.beside);
+  leg.style.cssText = L.beside ? `left:${L.x0 + L.a + Math.max(18, L.size * .8)}px;right:${L.box > 175 ? 12 : 44}px;top:0;bottom:0` : `left:${c - L.a * .34}px;width:${L.a * .68}px;top:${cy - L.a * .3}px;height:${L.a * .56}px`; leg.classList.toggle('beside', L.beside);
   for (const m of [...men.children]) if (!d.teams.some(t => t.id === m.dataset.id)) m.remove();
   for (const t of d.teams) {
     let m = [...men.children].find(m => m.dataset.id === t.id); if (!m) { m = document.createElement('button'); m.className = 'man'; m.dataset.id = t.id; men.append(m); A.at[t.id] = t.pos; }
