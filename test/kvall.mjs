@@ -35,7 +35,7 @@ while (n++ < 1500 && Date.now() - T0 < 420000) {
     await shoot('6kort'); const o = s.teams.filter(t => t.id !== T.team);
     if (tm(T.team).write && !T.write && (!did.skriv || p(.2))) { await go(by(T.team), btn('Alla skriver'), r); cnt('skriv'); continue; }
     const c = o.find(t => t.challenges && !T.challenges.some(c => c.team === t.id) && (!did.tidig || p(.12))); if (c) { await go(by(c.id), btn('Utmana'), r); if (!did.tidig) { for (const w of [130, 420]) { await L.waitForTimeout(w); await L.screenshot({ path: `shots/${tag}-pang${w}.png` }); } } cnt('tidig'); await L.waitForTimeout(did.tidig < 2 ? 2000 : 0); continue; }
-    if (!reload && g.round === 2) { reload = true; await A.reload(); await A.click('#back'); await A.waitForSelector('#prompt p'); cnt('omladdning'); }
+    if (!reload && g.round === 2) { reload = true; await A.reload(); await A.click('#back'); await A.waitForSelector('#prompt p'); cnt('omladdning'); await L.waitForTimeout(700); continue; }
     await go(L, btn('Läs frågan'), r);
   } else if (g.phase === 'question') { const c = s.teams.find(t => t.id !== T.team && t.challenges && !T.challenges.some(c => c.team === t.id) && (!did.sen || p(.15))); if (c) { await go(by(c.id), btn('Utmana'), r); cnt('sen'); continue; } await shoot('8fraga'); await go(by(T.team), T.write ? btn('Alla har skrivit') : btn('har svarat'), r); }
   else if (g.phase === 'counter') { await shoot('9utmanat'); await go(L, btn('Vänd'), r); }
