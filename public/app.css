@@ -85,10 +85,13 @@ label.btn{display:inline-flex!important;margin:0!important;cursor:pointer}.busy{
 
 /* phone as a hand control */
 .who section{display:grid;gap:8px}.who .names{display:grid;grid-template-columns:1fr 1fr;gap:10px}.who .names .btn{min-height:64px;font:400 23px var(--disp);white-space:normal}.who h3{margin:8px 0 0}
-.hand :is(#stage,#mic,#cam){display:none!important}.hand #room,.hand[data-view] #room{grid-template:"b" auto "t" auto "p" minmax(0,1fr)/minmax(0,1fr)!important}.hand #bar{grid-area:b!important}.hand #track{grid-area:t!important;height:clamp(150px,27dvh,230px)!important;margin:0 12px 8px!important}.hand #panel{grid-area:p!important;max-height:none!important}.hand[data-phase=lobby] #room{grid-template:"b" auto "p" minmax(0,1fr)/minmax(0,1fr)!important}
-.hand #prompt p{font-size:18px}.hand .acts .btn{min-height:52px;flex:1 1 auto}
-@media (max-height:520px) and (orientation:landscape){.hand #room,.hand[data-view] #room{grid-template:"b b" auto "t p" minmax(0,1fr)/minmax(0,2fr) minmax(0,3fr)!important}.hand #track{height:auto!important}}
-/* shared screen while everyone holds a phone */
+.hand :is(#stage,#mic,#cam){display:none!important}.hand #room,.hand[data-view] #room{grid-template:"b" auto "p" minmax(0,1fr)/minmax(0,1fr)!important}.hand #bar{grid-area:b!important}.hand:not(.bigtrack) #track{display:none}.hand #panel{grid-area:p!important;max-height:none!important}
+/* buttons at the thumb, own categories above them */
+.hand:not([data-phase=lobby]) #panel{display:flex!important;flex-direction:column;padding:0!important;overflow:hidden}.hand:not([data-phase=lobby]) #content{flex:1;min-height:0;width:100%;overflow:auto;padding:12px 10px}.hand:not([data-phase=lobby]) #prompt{order:2;position:static;margin:0;padding:14px 14px calc(16px + env(safe-area-inset-bottom));gap:12px;flex-direction:column;border-top:1px solid #f4b8a040;box-shadow:0 -14px 26px #080f19}.hand .acts{width:100%}
+.hand #prompt p{font-size:19px}.hand .acts .btn{min-height:64px;flex:1 1 40%;font-size:19px}.hand .own .tile span{font-size:19px}.hand .own li{min-height:50px}
+@media (max-height:520px) and (orientation:landscape){.hand:not([data-phase=lobby]) #panel{flex-direction:row}.hand:not([data-phase=lobby]) #prompt{width:46%;justify-content:center;border-top:0}}
+/* shared screen while everyone holds a phone: faces and a big board */
+@media (min-width:701px) and (min-height:521px){body.show:not([data-phase=lobby]) #room{grid-template-columns:minmax(0,1fr) clamp(300px,36vw,66vh)!important}}
 .show :is(#content,#prompt .acts){display:none!important}.show #panel{display:block!important}.show #prompt{flex-direction:row!important;padding:6px 0!important;gap:10px 28px!important}.show #prompt p{font-size:clamp(20px,2vw,28px)}.show .plate h2{font-size:clamp(34px,4vw,56px)}
 .qr{display:flex;align-items:center;justify-content:center;gap:18px;margin:4px 0 18px;text-align:left}.qr img{border-radius:8px;display:block}.qr p{max-width:300px;color:var(--soft)}.qr b{display:block;font:400 22px/1.2 var(--disp);color:var(--text)}
 /* phones only: all four in the picture */
@@ -101,6 +104,5 @@ label.btn{display:inline-flex!important;margin:0!important;cursor:pointer}.busy{
 .headcount{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:0 0 12px}.headcount h2{font:400 26px/1.1 var(--disp);margin:0}
 .legend.two{display:grid;grid-template-columns:1fr 1fr;align-content:center;gap:5px 14px;font-size:14px}.legend.two span{gap:5px}.legend.two b{padding-left:3px}.man.long{font-size:.78em}
 #link{width:100%;font-size:17px;-webkit-user-select:all;user-select:all}.invite{margin-top:14px}.invite a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
-.hand.bigtrack #track{height:auto!important;margin:0!important}
 @media (pointer:coarse){.man.go::after{content:"";position:absolute;inset:-14px}[data-phase=swap] .team:not(.own) li,[data-phase=swap] .team:not(.own) .tile{min-height:44px}[data-phase=swap] .tile{width:100%}}
 #track .name{fill:var(--accent);opacity:.8;text-anchor:middle;font-family:var(--disp)}

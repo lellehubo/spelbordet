@@ -132,8 +132,9 @@ const B = (a, t, c = '') => `<button class="btn ${c}" data-do="${esc(JSON.string
 /* ================= Bar, faces, live board ================= */
 function bar() {
   $('#bar').innerHTML = `<button id="share"><b>Spelkväll</b><span>${esc(code)}</span>${icon('share-2')}</button><div class="seg" id="views" role="radiogroup" aria-label="Bild" hidden>${[['bord', 'Brädet'], ['bada', 'Båda'], ['ansikten', 'Ansikten']].map(([k, t]) => `<button role="radio" data-view="${k}">${t}</button>`).join('')}</div>
-    <div class="tools"><button id="whisper" title="Stäng av ljudet från er medan ni överlägger">${icon('ear')}<span>Överlägg</span></button><button id="mic" aria-label="Mikrofon">${icon('mic')}</button><button id="cam" aria-label="Kamera">${icon('video')}</button><button id="menu" aria-label="Meny">${icon('menu')}</button></div>`;
+    <div class="tools">${seatInfo?.role === 'hand' ? `<button id="board" aria-label="Visa brädet">${icon('layout-grid')}</button>` : ''}<button id="whisper" title="Stäng av ljudet från er medan ni överlägger">${icon('ear')}<span>Överlägg</span></button><button id="mic" aria-label="Mikrofon">${icon('mic')}</button><button id="cam" aria-label="Kamera">${icon('video')}</button><button id="menu" aria-label="Meny">${icon('menu')}</button></div>`;
   $$('[data-view]').forEach(b => b.onclick = () => { ui.view = b.dataset.view; render(); });
+  if ($('#board')) $('#board').onclick = () => { if (!G()) return toast('Brädet kommer när spelet börjar.'); document.body.classList.toggle('bigtrack'); track(); };
   $('#share').onclick = share; $('#menu').onclick = menu;
   $('#whisper').onclick = () => act({ t: 'whisper', on: !S.whisper[me().place] }); $('#mic').onclick = () => { if (!stream?.getAudioTracks().length) { ui.mic = true; tries = 0; return renew(true); } ui.mic = !ui.mic; render(); }; $('#cam').onclick = () => { ui.cam = !ui.cam; render(); };
 }
@@ -184,7 +185,7 @@ function camself() {
 function track() {
   const g = G(), el = $('#track'); el.hidden = !g; if (!g) { el.innerHTML = ''; el.api = null; document.body.classList.remove('bigtrack'); return; }
   const mayMove = g.phase === 'move' ? g.turn.moves.filter(m => canMove(m.team)).map(m => m.team) : [];
-  drawTrack(el, { goal: g.goal, stretch: S.settings.stretch, winner: g.winner, turn: g.turn?.team, teams: S.teams.map(t => ({ id: t.id, name: t.name, pos: t.pos, color: col(t), move: mayMove.includes(t.id) ? g.turn.moves.find(m => m.team === t.id).steps : 0 })), big: document.body.classList.contains('bigtrack'), onMove: id => act({ t: 'move', team: id }), onStep: () => sound('pawn'), onToggle: () => { document.body.classList.toggle('bigtrack'); track(); } });
+  drawTrack(el, { goal: g.goal, stretch: S.settings.stretch, winner: g.winner, turn: g.turn?.team, teams: S.teams.map(t => ({ id: t.id, name: t.name, pos: t.pos, color: col(t), move: mayMove.includes(t.id) ? g.turn.moves.find(m => m.team === t.id).steps : 0 })), big: document.body.classList.contains('bigtrack'), onMove: id => act({ t: 'move', team: id }), onStep: () => me().role !== 'hand' && S.audio[me().place] === ident.id && sound('pawn'), onToggle: () => { document.body.classList.toggle('bigtrack'); track(); } });
 }
 new ResizeObserver(() => { if (S && G()) track(); }).observe($('#track'));
 /** Everyone moves their own piece. If a player has dropped out, anyone may do it. */

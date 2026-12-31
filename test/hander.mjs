@@ -18,7 +18,7 @@ while (n++ < 3000) {
   else if (g.phase === 'card') { if (n % 4 === 0 && !T.challenges.length) { const c = s.teams.find(t => t.id !== T.team && t.challenges); if (c) { await go(by(c.id), '#prompt .btn.dare'); if (!chal) { chal = true; await L.waitForTimeout(2300); await L.screenshot({ path: 'shots/h-skarm.png' }); await H.Peder.screenshot({ path: 'shots/h-hand.png' }); await H.Lelle.screenshot({ path: 'shots/h-hand2.png' }); } continue; } } await go(H.Kerstin, '#prompt .btn:has-text("Läs")'); }
   else if (g.phase === 'question') await go(by(T.team), '#prompt .btn:has-text("har svarat")'); else if (g.phase === 'counter') await go(H.Anna, '#prompt .btn');
   else if (g.phase === 'judge') { const c = T.verdict === null ? null : T.challenges.find(c => c.verdict === null), id = c ? c.team : T.team; await go(by(s.teams.find(t => t.id !== id).id), n % 3 ? '#prompt .btn:has-text("Rätt")' : '#prompt .btn:has-text("Fel")'); }
-  else if (g.phase === 'move') await go(by(T.moves[0].team), '.man.go');
+  else if (g.phase === 'move') await go(by(T.moves[0].team), '#prompt .btn:has-text("Flytta")');
 }
 const e = await st(L); console.log('LAPTOP PLUS TELEFONER | runda', e.game.round, e.game.phase, e.teams.map(t => `${t.name} ${t.pos}`).join(', '), '| ljud', Object.keys(e.audio).join(' + ')); console.log('knappar på stora skärmen:', await L.locator('#prompt .btn:visible').count());
 if (process.env.BILD) { await L.screenshot({ path: 'shots/n-laptop.png' }); await H.Lelle.screenshot({ path: 'shots/n-tel.png' }); } await H.Lelle.context().close(); await L.waitForFunction(() => !document.body.classList.contains('show')); console.log('telefon borta: laptopen tar över knapparna'); console.log('fel', errs); await b.close(); process.exit(errs.length ? 1 : 0);

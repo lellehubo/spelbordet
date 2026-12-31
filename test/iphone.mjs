@@ -29,5 +29,5 @@ while (n++ < 400) { const s = await st(), g = s.game, r = s.rev, T = g?.turn; if
   else if (g.phase === 'card') { if (!shots) { shots = true; const c = s.teams.find(t => t.id !== T.team); await go(by(c.id), '#prompt .btn.dare'); await L.waitForTimeout(2300); if (!process.env.UTANBILD) { await H.Anna.screenshot({ path: 'shots/i-hand.png' }); await H.Peder.screenshot({ path: 'shots/i-se.png' }); await I.screenshot({ path: 'shots/i-ansikten.png' }); } continue; } await go(H.Kerstin, '#prompt .btn:has-text("Läs")'); }
   else if (g.phase === 'question') await go(by(T.team), '#prompt .btn:has-text("har svarat")'); else if (g.phase === 'counter') await go(H.Anna, '#prompt .btn');
   else if (g.phase === 'judge') { const c = T.verdict === null ? null : T.challenges.find(c => c.verdict === null), id = c ? c.team : T.team; await go(by(s.teams.find(t => t.id !== id).id), n % 3 ? '#prompt .btn:has-text("Rätt")' : '#prompt .btn:has-text("Fel")'); }
-  else if (g.phase === 'move') await go(by(T.moves[0].team), '.man.go'); }
+  else if (g.phase === 'move') await go(by(T.moves[0].team), '#prompt .btn:has-text("Flytta")'); }
 const e = await st(); ok(`en hel runda från fyra iPhones: ${e.teams.map(t => `${t.name} ${t.pos}`).join(', ')}`, e.game.round > 1); ok('inga fel i sidorna ' + errs.join(' | '), !errs.length); await C.close(); await W.close(); process.exit(bad ? 1 : 0);
