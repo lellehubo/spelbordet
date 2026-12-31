@@ -136,7 +136,18 @@ function bar() {
   $('#share').onclick = share; $('#menu').onclick = menu;
   $('#whisper').onclick = () => act({ t: 'whisper', on: !S.whisper[me().place] }); $('#mic').onclick = () => { if (!stream?.getAudioTracks().length) { ui.mic = true; tries = 0; return renew(true); } ui.mic = !ui.mic; render(); }; $('#cam').onclick = () => { ui.cam = !ui.cam; render(); };
 }
-async function share() { const url = `${location.origin}/?bord=${code}`; if (navigator.share && matchMedia('(pointer:coarse)').matches) try { return await navigator.share({ title: 'Spelkväll', text: `Kom in i rummet ${code}`, url }); } catch (e) { if (e.name === 'AbortError') return; } try { await navigator.clipboard.writeText(url); toast('Länken är kopierad.'); } catch { toast(url); } }
+/** The invitation always shows the link itself: copying and sharing can be refused by the browser. */
+function share() {
+  const url = `${location.origin}/?bord=${code}`, text = `Kom in i Spelkväll, rum ${code}: ${url}`, touch = matchMedia('(pointer:coarse)').matches;
+  open(`<h2>Bjud in till rum ${esc(code)}</h2><p class="lead">Skicka länken, eller läs upp koden.</p><input id="link" readonly value="${esc(url)}" aria-label="Länk till rummet">
+    <div class="row wrap invite"><button class="btn big" id="copy">Kopiera länken</button>${navigator.share ? '<button class="btn ghost" id="send">Dela</button>' : ''}${touch ? `<a class="btn ghost" href="sms:?&body=${encodeURIComponent(text)}">Sms</a>` : ''}<a class="btn ghost" href="mailto:?subject=${encodeURIComponent('Spelkväll')}&body=${encodeURIComponent(text)}">Mejl</a></div><p class="hint" id="copied" role="status"></p>`);
+  const link = $('#link'), mark = () => { link.focus(); link.setSelectionRange(0, url.length); }; link.onclick = mark;
+  $('#copy').onclick = async () => {
+    let ok = false; mark(); try { ok = document.execCommand('copy'); } catch {} if (!ok) try { await navigator.clipboard.writeText(url); ok = true; } catch {}
+    mark(); $('#copied').textContent = ok ? 'Länken är kopierad. Klistra in den i ett sms eller mejl.' : `Webbläsaren stoppade kopieringen. Länken är markerad: ${touch ? 'håll fingret på den och välj Kopiera' : 'tryck Ctrl+C'}.`;
+  };
+  if ($('#send')) $('#send').onclick = () => navigator.share({ title: 'Spelkväll', text: `Kom in i rum ${code}`, url }).catch(e => { if (e.name !== 'AbortError') { mark(); $('#copied').textContent = 'Det gick inte att dela härifrån. Kopiera länken i stället.'; } });
+}
 const setVid = (v, src) => { if (v.srcObject !== (src || null)) { v.srcObject = src || null; if (src) start(v); } };
 
 function stage() {
