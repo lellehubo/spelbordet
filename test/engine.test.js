@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { newRoom, seat, apply, view, deriveTeams, controls, cats, fixAudio, RuleError } from '../lib/engine.js';
+import { newRoom, seat, apply, view, deriveTeams, controls, cats, fixAudio, RuleError, readerOf, teamsOf } from '../lib/engine.js';
 const table = (set = {}) => { const r = newRoom('T'); seat(r, 'a', ['Lelle', 'Kerstin'], 'Stockholm'); seat(r, 'b', ['Anna', 'Peder'], 'Skellefteå'); apply(r, 'a', { t: 'settings', set: { tiles: 'app', form: 'plats', ...set } }); return r; };
 const dev = (r, id) => ['a', 'b'].find(d => controls(r, d).includes(id)), foe = (r, id) => r.game.teams.find(t => t.id !== id).id, T = (r, id) => r.game.teams.find(t => t.id === id);
 const lay = (r, stop) => { for (const t of r.game.teams) { if (t.ready) continue; const d = dev(r, t.id); [...t.hand].forEach((b, i) => apply(r, d, { t: 'place', team: t.id, tile: b.id, slot: i })); apply(r, d, { t: 'ready', team: t.id, on: true }); } if (stop !== true) for (const t of r.game.teams) if (r.game.phase === 'swap' && !t.swapped) apply(r, dev(r, t.id), { t: 'keep', team: t.id }); };
@@ -65,4 +65,13 @@ test('two to eight players at two places: own colour, equal tiles, no tile twice
     assert.equal(g().phase, 'over', `${n} spelare, ${tiles}`);
   }
   const r = newRoom('Q'); seat(r, 'a', all.slice(0, 5), 'Stockholm'); assert.throws(() => seat(r, 'b', ['Anna', 'Peder', 'X', 'Y'], 'Skellefteå'), /högst åtta/); seat(r, 'h', ['Lelle'], 'Stockholm', 'hand'); assert.equal(deriveTeams(r).length, 5);
+});
+
+test('turn order is set before the start and the next player reads', () => {
+  const r = newRoom('T'); seat(r, 'a', ['Lelle', 'Kerstin'], 'Stockholm'); seat(r, 'b', ['Anna', 'Peder'], 'Skellefteå'); const names = () => teamsOf(r).map(t => t.name).join();
+  assert.equal(names(), 'Lelle,Anna,Kerstin,Peder'); apply(r, 'b', { t: 'order', team: teamsOf(r)[3].id }); assert.equal(names(), 'Lelle,Anna,Peder,Kerstin'); apply(r, 'a', { t: 'order', lots: true }); assert.equal(new Set(names().split(',')).size, 4); const fixed = names();
+  seat(r, 'c', ['Viggo'], 'Stockholm'); assert.ok(names().startsWith(fixed)); assert.ok(names().endsWith('Viggo'));
+  const g = begin({}); g.r.game.teams.forEach((t, i) => { g.r.game.turn.team = t.id; assert.equal(readerOf(g.r), g.r.game.teams[(i + 1) % g.r.game.teams.length].id); });
+  apply(r, 'a', { t: 'settings', set: { box: 'Stockholm', tiles: 'app' } }); apply(r, 'a', { t: 'start' }); assert.throws(() => apply(r, 'a', { t: 'order', lots: true }), RuleError);
+  for (const t of r.game.teams) { r.game.turn = { team: t.id }; const x = r.game.teams.find(q => q.id === readerOf(r)); assert.equal(x.place, 'Stockholm'); assert.notEqual(x.id, t.id); }
 });

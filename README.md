@@ -1,7 +1,7 @@
 # Spelkväll
 
 Hjälper er att spela **ert eget fysiska frågespel** över videolänk. Appen innehåller inga frågor och inget bräde: de ligger på ert bord.
-Den ger bild och ljud, visar brädet live och håller ordning på brickor, turer, utmaningar och poäng. Version 3.7.0, 2026-12-29.
+Den ger bild och ljud, visar brädet live och håller ordning på brickor, turer, utmaningar och poäng. Version 3.8.0, 2026-12-29.
 
 Arkiv i samma repo: grenen `honshjarnor` (Hönshjärnor, eget knasigt frågespel) och `main` (första Spelbordet).
 
@@ -41,3 +41,7 @@ Test: `node test/hander.mjs [url]` (laptop plus telefoner) och `node test/telefo
 Två till åtta, på högst två platser. Antalet väljs på startsidan och kan ändras i lobbyn före start. Alla får fyra brickor så länge kategorierna räcker: med 20 kategorier fyra var för upp till fem spelare, tre var för sex, två var för sju eller åtta. Det går att välja fyra ändå, då delar spelare kategorier.
 
 Bara enheten som äger ljudet på varje plats spelar spelljud. Telefoner som handkontroll är helt tysta.
+
+## Turordning och uppläsare
+
+Turordningen sätts i lobbyn: lotta eller flytta upp en spelare. Nästa på tur läser frågan, vänder kortet och dömer. Om frågelådan bara finns på en plats läser nästa i turordningen som sitter där. Är läsaren borta får de andra knapparna.
