@@ -39,7 +39,9 @@ function place(el) {
   for (const m of el.querySelectorAll('.man')) {
     const id = m.dataset.id, s = at[id] % n, same = d.teams.filter(t => at[t.id] % n === s), k = same.findIndex(t => t.id === id), p = L.pts[s], q = L.size * (same.length === 2 ? .5 : .4), many = same.length > 1;
     const up = L.pts[(s + 1) % n].x === p.x && L.pts[(s + n - 1) % n].x === p.x, pair = many ? (k % 2 ? q : -q) : 0;       // two stand side by side across the track, so that they never cover the next square
-    const dx = same.length === 2 && !up ? 0 : pair, dy = same.length > 2 ? (k > 1 ? q : -q) : up ? 0 : pair;
+    const flat = L.pts[(s + 1) % n].y === p.y && L.pts[(s + n - 1) % n].y === p.y, mid = i => (Math.min(...L.pts.map(p => p[i])) + Math.max(...L.pts.map(p => p[i]))) / 2;
+    let dx = same.length === 2 && flat ? 0 : pair, dy = same.length > 2 ? (k > 1 ? q : -q) : up ? 0 : pair;
+    if (same.length === 2 && !up && !flat) { dx = Math.sign(p.x - mid('x')) * pair * .75; dy = Math.sign(p.y - mid('y')) * pair * .75; }       // corners: outwards and inwards, clear of both neighbours
     const ring = same.length > 4, w = k / same.length * Math.PI * 2, r = L.size * (same.length > 6 ? .8 : .66);
     m.style.transform = ring ? `translate(${p.x - L.size / 2 + Math.sin(w) * r}px,${p.y - L.size / 2 - Math.cos(w) * r}px) scale(.8)` : `translate(${p.x - L.size / 2 + dx}px,${p.y - L.size / 2 + dy}px)`; m.style.zIndex = 5 + k;
   }

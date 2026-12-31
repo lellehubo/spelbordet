@@ -32,6 +32,7 @@ function hall(msg = '') {
     catch { hall('Det gick inte att nå servern. Kontrollera nätet och försök igen.'); }
   };
   if (invited && !back && !msg) $('#codeform').requestSubmit();
+  if (invited && back && !msg && last.role === 'hand') $('#back').click();       // a phone that is reloaded goes straight back to its buttons
 }
 /** A phone next to the shared screen: pick your name and it becomes your own controls. No camera, no sound. */
 function whoAreYou(c, j) {
@@ -321,7 +322,7 @@ document.addEventListener('click', e => {
   const q = s => e.target.closest(s); let x;
   if ((x = q('[data-do]'))) { unlock(); return act(JSON.parse(x.dataset.do)); }
   if ((x = q('[data-set]'))) return act({ t: 'settings', set: { [x.dataset.set]: ['timer', 'refill'].includes(x.dataset.set) ? +x.dataset.v : x.dataset.v } });
-  if ((x = q('[data-color]'))) { const t = team(x.dataset.color), k = Object.keys(TEAM); return act({ t: 'color', team: t.id, color: k[(k.indexOf(t.color) + 1) % 4] }); }
+  if ((x = q('[data-color]'))) { const t = team(x.dataset.color), k = Object.keys(TEAM); return act({ t: 'color', team: t.id, color: k[(k.indexOf(t.color) + 1) % k.length] }); }
   if ((x = q('[data-photo]'))) { ui.photo = x.dataset.photo; return $('#photo').click(); }
   if (q('[data-read]')) return readTiles(); if ((x = q('[data-lay]'))) { const k = +x.dataset.lay, c = ui.read[k]; act({ t: 'lay', team: c.team, cats: c.cats }); ui.read.splice(k, 1); return ui.read.length ? review() : $('#dlg').close(); }
   if ((x = q('[data-bag]'))) return bag(x.dataset.bag); if (q('[data-ui]')) { ui.swap = null; return render(); } if ((x = q('[data-swap]'))) { ui.swap = { team: x.dataset.swap, tiles: [] }; return render(); }

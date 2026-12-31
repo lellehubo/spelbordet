@@ -101,3 +101,5 @@ label.btn{display:inline-flex!important;margin:0!important;cursor:pointer}.busy{
 .headcount{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:0 0 12px}.headcount h2{font:400 26px/1.1 var(--disp);margin:0}
 .legend.two{display:grid;grid-template-columns:1fr 1fr;align-content:center;gap:5px 14px;font-size:14px}.legend.two span{gap:5px}.legend.two b{padding-left:3px}.man.long{font-size:.78em}
 #link{width:100%;font-size:17px;-webkit-user-select:all;user-select:all}.invite{margin-top:14px}.invite a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+.hand.bigtrack #track{height:auto!important;margin:0!important}
+@media (pointer:coarse){.man.go::after{content:"";position:absolute;inset:-14px}[data-phase=swap] .team:not(.own) li,[data-phase=swap] .team:not(.own) .tile{min-height:44px}[data-phase=swap] .tile{width:100%}}
